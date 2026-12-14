@@ -38,6 +38,24 @@ To dim a light on another GPIO, change `LIGHT_LED_PIN` in the PWM environment.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
+## WiFi
+
+The `WifiConnection` class connects the board to WiFi as a station. It
+reconnects automatically, logs status changes, and can scan for networks.
+The WiFi library saves the network in flash, so it is used again after a
+reboot.
+
+The default network for development builds lives in `include/secrets.load.h`,
+which git ignores. Create it from the example and fill in your network:
+
+```bash
+cp include/secrets.example.h include/secrets.load.h
+```
+
+Without that file the build prints a warning and uses the empty values in
+`secrets.example.h`. The board then has no default network and doesn't
+connect until a network is set with `WifiConnection::connect()`.
+
 ## Build and flash
 
 Build the default (RGB) environment:
@@ -58,7 +76,9 @@ Flash the board and open the serial monitor (115200 baud):
 pio run -e waveshare_esp32_s3_zero_rgb -t upload -t monitor
 ```
 
-At startup the firmware prints the driver and pin it uses, for example:
+At startup the firmware logs the driver and pin it uses, then the WiFi
+progress. Each line starts with a log prefix (level, file and line), then the
+message, for example:
 
 ```
 DimmableLight started (RGB driver, pin 70)
@@ -76,7 +96,10 @@ to put it in download mode.
 
 - `platformio.ini`: board definition and build environments
 - `src/main.cpp`: the firmware, with both drivers
-- `include/`, `lib/`, `test/`: PlatformIO's standard folders, empty for now
+- `include/WifiConnection.h`, `src/WifiConnection.cpp`: the WiFi connection
+- `include/config.h`: compile-time configuration; loads the secrets
+- `include/secrets.example.h`: template for `secrets.load.h`
+- `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
 ## License
 

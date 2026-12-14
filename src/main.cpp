@@ -1,6 +1,11 @@
 #include <Arduino.h>
 
+#include "config.h"
+#include "WifiConnection.h"
+
 static const char *TAG = "main";
+
+static WifiConnection wifi;
 
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
@@ -71,27 +76,45 @@ void stepColor()
 #endif
 }
 
+// Demo: fade up and down, one step per FADE_STEP_MS. The RGB driver also
+// cycles through colors. Non-blocking, so loop() keeps servicing WiFi.
+constexpr uint32_t FADE_STEP_MS = 20;
+
+void fadeLoop()
+{
+  static uint32_t lastStepMs = 0;
+  static int level = 0;
+  static int direction = 1;
+
+  if (millis() - lastStepMs < FADE_STEP_MS)
+  {
+    return;
+  }
+  lastStepMs = millis();
+
+  stepColor();
+  setLevel(level);
+
+  level += direction;
+  if (level >= 100 || level <= 0)
+  {
+    direction = -direction;
+  }
+}
+
 void setup()
 {
   Serial.begin(115200); // ESP_LOGx output goes to this port
+  delay(1000);          // give USB CDC a moment so the first lines aren't lost
   initLight();
   setLevel(0);
   ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", LIGHT_DRIVER_NAME, LIGHT_PIN);
+
+  wifi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
 void loop()
 {
-  // Demo: fade up and down. The RGB driver also cycles through colors.
-  for (int p = 0; p <= 100; p++)
-  {
-    stepColor();
-    setLevel(p);
-    delay(20);
-  }
-  for (int p = 100; p >= 0; p--)
-  {
-    stepColor();
-    setLevel(p);
-    delay(20);
-  }
+  wifi.loop();
+  fadeLoop();
 }
