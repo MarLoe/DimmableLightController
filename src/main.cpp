@@ -8,10 +8,14 @@ constexpr uint8_t LIGHT_PIN = LIGHT_LED_PIN;
 
 #if defined(LIGHT_DRIVER_RGB)
 
-// Light color at full brightness (white).
-constexpr uint8_t COLOR_R = 255;
-constexpr uint8_t COLOR_G = 255;
-constexpr uint8_t COLOR_B = 255;
+// Current light color at full brightness. stepColor() moves it around the color wheel.
+uint8_t colorR = 255;
+uint8_t colorG = 0;
+uint8_t colorB = 0;
+uint16_t hue = 0; // 0-359 degrees
+
+// Hue degrees to advance per stepColor() call.
+constexpr uint16_t HUE_STEP = 1;
 
 constexpr const char *LIGHT_DRIVER_NAME = "RGB";
 
@@ -41,7 +45,27 @@ void setLevel(uint8_t percent)
   ledcWrite(LIGHT_PIN, PWM_MAX * percent / 100);
 #else
   uint16_t level = 255 * percent / 100;
-  rgbLedWrite(LIGHT_PIN, COLOR_R * level / 255, COLOR_G * level / 255, COLOR_B * level / 255);
+  rgbLedWrite(LIGHT_PIN, colorR * level / 255, colorG * level / 255, colorB * level / 255);
+#endif
+}
+
+// RGB: advance the hue and set the matching fully saturated color.
+// PWM: a single-color light has no hue, so this does nothing.
+void stepColor()
+{
+#if defined(LIGHT_DRIVER_RGB)
+  hue = (hue + HUE_STEP) % 360;
+  uint8_t rise = (hue % 60) * 255 / 60; // 0 -> 255 across each 60 degree sector
+  uint8_t fall = 255 - rise;
+  switch (hue / 60)
+  {
+  case 0: colorR = 255;  colorG = rise; colorB = 0;    break; // red -> yellow
+  case 1: colorR = fall; colorG = 255;  colorB = 0;    break; // yellow -> green
+  case 2: colorR = 0;    colorG = 255;  colorB = rise; break; // green -> cyan
+  case 3: colorR = 0;    colorG = fall; colorB = 255;  break; // cyan -> blue
+  case 4: colorR = rise; colorG = 0;    colorB = 255;  break; // blue -> magenta
+  default: colorR = 255; colorG = 0;    colorB = fall; break; // magenta -> red
+  }
 #endif
 }
 
@@ -55,14 +79,16 @@ void setup()
 
 void loop()
 {
-  // Demo: fade up and down.
+  // Demo: fade up and down. The RGB driver also cycles through colors.
   for (int p = 0; p <= 100; p++)
   {
+    stepColor();
     setLevel(p);
     delay(20);
   }
   for (int p = 100; p >= 0; p--)
   {
+    stepColor();
     setLevel(p);
     delay(20);
   }
