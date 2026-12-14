@@ -64,6 +64,8 @@ At startup the firmware prints the driver and pin it uses, for example:
 DimmableLight started (RGB driver, pin 70)
 ```
 
+The log level is set with `CORE_DEBUG_LEVEL` in `platformio.ini`.
+
 The onboard LED is reported as pin 70, a virtual pin number (GPIO count + 21)
 that the Arduino core uses for the WS2812 LED.
 

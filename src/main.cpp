@@ -1,5 +1,7 @@
 #include <Arduino.h>
 
+static const char *TAG = "main";
+
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
 #endif
@@ -71,10 +73,10 @@ void stepColor()
 
 void setup()
 {
-  Serial.begin(115200);
+  Serial.begin(115200); // ESP_LOGx output goes to this port
   initLight();
   setLevel(0);
-  Serial.printf("DimmableLight started (%s driver, pin %u)\n", LIGHT_DRIVER_NAME, LIGHT_PIN);
+  ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", LIGHT_DRIVER_NAME, LIGHT_PIN);
 }
 
 void loop()
