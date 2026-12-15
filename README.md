@@ -4,28 +4,34 @@ ESP32 project for controlling a dimmable light. It runs on a
 [Waveshare ESP32-S3-Zero](https://www.waveshare.com/wiki/ESP32-S3-Zero) and is
 built with PlatformIO and the Arduino framework.
 
-The firmware currently runs a demo: it fades the light up and down, about
-4 seconds per cycle. It can drive two kinds of light, chosen when you build:
+The light is a [Matter](https://csa-iot.org/all-solutions/matter/) accessory
+over WiFi, so Apple Home, Home Assistant and other Matter controllers can
+switch and dim it. It can drive two kinds of light, chosen when you build:
 
-- **RGB**: the board's onboard WS2812 RGB LED on GPIO21. The light also cycles
-  through the color wheel while it fades.
+- **RGB**: the board's onboard WS2812 RGB LED on GPIO21, as a Matter color
+  light (on/off, brightness and color).
 - **PWM**: a single-color light on a GPIO, dimmed with the ESP32's LEDC PWM
-  (5 kHz, 10-bit).
+  (5 kHz, 10-bit), as a Matter dimmable light (on/off and brightness).
+
+The light remembers its last state in flash and restores it after a power cut.
+On first boot it is on at half brightness (white for RGB).
 
 ## Requirements
 
 - [PlatformIO](https://platformio.org/), either the CLI or the VS Code extension
 - A Waveshare ESP32-S3-Zero, connected over USB-C
+- A Matter controller, for example Apple Home with a home hub (HomePod or
+  Apple TV), or Home Assistant with the Matter integration
 
 ## Build environments
 
 `platformio.ini` defines the board once, in the `[waveshare_esp32_s3_zero]`
 section, and two build environments that extend it:
 
-| Environment                   | Driver | Pin                       |
-| ----------------------------- | ------ | ------------------------- |
-| `waveshare_esp32_s3_zero_rgb` | RGB    | Onboard LED (`RGB_BUILTIN`) |
-| `waveshare_esp32_s3_zero_pwm` | PWM    | GPIO1                     |
+| Environment                   | Driver | Matter device  | Pin                         |
+| ----------------------------- | ------ | -------------- | --------------------------- |
+| `waveshare_esp32_s3_zero_rgb` | RGB    | Color light    | Onboard LED (`RGB_BUILTIN`) |
+| `waveshare_esp32_s3_zero_pwm` | PWM    | Dimmable light | GPIO1                       |
 
 The RGB environment is the default.
 
@@ -38,23 +44,43 @@ To dim a light on another GPIO, change `LIGHT_LED_PIN` in the PWM environment.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
-## WiFi
+The board uses the `huge_app.csv` partition table (3 MB app, no OTA updates),
+because Matter, WiFi and Bluetooth don't fit the default 1.3 MB app partition.
 
-The `WifiConnection` class connects the board to WiFi as a station. It
-reconnects automatically, logs status changes, and can scan for networks.
-The WiFi library saves the network in flash, so it is used again after a
-reboot.
+## Pairing with Matter
 
-The default network for development builds lives in `include/secrets.load.h`,
-which git ignores. Create it from the example and fill in your network:
+When the light isn't paired, it logs a manual pairing code and a link to a QR
+code, and repeats them every minute:
 
-```bash
-cp include/secrets.example.h include/secrets.load.h
+```
+Matter: not paired. Manual pairing code: 34970112332
+Matter: QR code: https://project-chip.github.io/connectedhomeip/qrcode.html?data=...
 ```
 
-Without that file the build prints a warning and uses the empty values in
-`secrets.example.h`. The board then has no default network and doesn't
-connect until a network is set with `WifiConnection::connect()`.
+**Apple Home:** open the QR code link, then in the Home app choose
+**Add Accessory** and scan it, or enter the manual pairing code. Apple Home
+warns that the accessory isn't certified; continue anyway. Your phone sends
+the WiFi network to the light over Bluetooth.
+
+**Home Assistant:** after pairing in Apple Home, open the light's settings in
+the Home app, choose **Turn On Pairing Mode**, and add the code it shows in
+Home Assistant's Matter integration. Both then control the light at the same
+time.
+
+The pairing code is the Matter SDK's default test code, the same on every
+board. That's fine for development, but a product needs its own codes.
+
+### BOOT button
+
+- **Click:** toggle the light on or off.
+- **Hold 5 seconds:** remove the light from all controllers. It restarts and
+  can be paired again.
+
+## WiFi
+
+Matter owns the WiFi connection: it gets the network during pairing and
+reconnects by itself. The firmware logs the Matter state as it changes
+(paired, WiFi connected, controller connected).
 
 ## Build and flash
 
@@ -76,8 +102,8 @@ Flash the board and open the serial monitor (115200 baud):
 pio run -e waveshare_esp32_s3_zero_rgb -t upload -t monitor
 ```
 
-At startup the firmware logs the driver and pin it uses, then the WiFi
-progress. Each line starts with a log prefix (level, file and line), then the
+At startup the firmware logs the driver and pin it uses, then the Matter
+state. Each line starts with a log prefix (level, file and line), then the
 message, for example:
 
 ```
@@ -95,11 +121,8 @@ to put it in download mode.
 ## Project layout
 
 - `platformio.ini`: board definition and build environments
-- `src/main.cpp`: the firmware, with both drivers
-- `include/WifiConnection.h`, `src/WifiConnection.cpp`: the WiFi connection
-- `include/config.h`: compile-time configuration; loads the secrets
-- `include/secrets.example.h`: template for `secrets.load.h`
-- `lib/`, `test/`: PlatformIO's standard folders, empty for now
+- `src/main.cpp`: the firmware: both light drivers, Matter and the BOOT button
+- `include/`, `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
 ## License
 

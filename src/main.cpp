@@ -1,104 +1,180 @@
 #include <Arduino.h>
+#include <Matter.h>
+#include <Preferences.h>
 
-#include "config.h"
-#include "WifiConnection.h"
+// DimmableLight as a Matter accessory over WiFi. Pair it in Apple Home (or any
+// Matter controller) with the QR code or manual pairing code from the log; the
+// phone hands over the WiFi network via Bluetooth. Share it from there to
+// Home Assistant (multi-admin).
+//
+// The light driver is chosen at compile time by the PlatformIO env:
+//   LIGHT_DRIVER_RGB  onboard WS2812 RGB LED, a Matter color light
+//   LIGHT_DRIVER_PWM  PWM (LEDC) on a GPIO, a Matter dimmable light
+// LIGHT_LED_PIN sets the pin for either driver.
+//
+// BOOT button: click toggles the light, hold 5 s to remove it from all
+// controllers (decommission) so it can be paired again.
 
 static const char *TAG = "main";
-
-static WifiConnection wifi;
 
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
 #endif
 
 constexpr uint8_t LIGHT_PIN = LIGHT_LED_PIN;
+constexpr uint8_t BUTTON_PIN = BOOT_PIN;
+
+static MatterButton button;
+
+// The last light state is kept in flash, so the light comes back the same
+// after a power cut.
+static Preferences prefs;
+static const char *PREF_ON = "on";
 
 #if defined(LIGHT_DRIVER_RGB)
 
-// Current light color at full brightness. stepColor() moves it around the color wheel.
-uint8_t colorR = 255;
-uint8_t colorG = 0;
-uint8_t colorB = 0;
-uint16_t hue = 0; // 0-359 degrees
-
-// Hue degrees to advance per stepColor() call.
-constexpr uint16_t HUE_STEP = 1;
-
 constexpr const char *LIGHT_DRIVER_NAME = "RGB";
 
+static MatterColorLight light;
+static const char *PREF_HSV = "hsv";
+
+// First boot: on, white (no saturation) at half brightness.
+constexpr espHsvColor_t DEFAULT_COLOR = {0, 0, 128};
+
+void initLight() {}
+
+// Called by Matter when a controller changes the light, and by updateAccessory().
+bool applyLight(bool on, espHsvColor_t hsv)
+{
+  espRgbColor_t rgb = on ? espHsvColorToRgbColor(hsv) : espRgbColor_t{0, 0, 0};
+  rgbLedWrite(LIGHT_PIN, rgb.r, rgb.g, rgb.b);
+  ESP_LOGI(TAG, "Light %s, HSV (%u, %u, %u)", on ? "on" : "off", hsv.h, hsv.s, hsv.v);
+
+  prefs.putBool(PREF_ON, on);
+  prefs.putUInt(PREF_HSV, (uint32_t)hsv.h << 16 | hsv.s << 8 | hsv.v);
+  return true; // tells Matter the change was applied
+}
+
+void beginLight()
+{
+  bool on = prefs.getBool(PREF_ON, true);
+  uint32_t defaultHsv = (uint32_t)DEFAULT_COLOR.h << 16 | DEFAULT_COLOR.s << 8 | DEFAULT_COLOR.v;
+  uint32_t hsv = prefs.getUInt(PREF_HSV, defaultHsv);
+  light.begin(on, espHsvColor_t{uint16_t(hsv >> 16), uint8_t(hsv >> 8), uint8_t(hsv)});
+  light.onChange(applyLight);
+}
+
 #elif defined(LIGHT_DRIVER_PWM)
+
+constexpr const char *LIGHT_DRIVER_NAME = "PWM";
+
+static MatterDimmableLight light;
+static const char *PREF_BRIGHTNESS = "brightness";
 
 constexpr uint32_t PWM_FREQ_HZ = 5000;
 constexpr uint8_t PWM_RESOLUTION_BITS = 10;
 constexpr uint32_t PWM_MAX = (1u << PWM_RESOLUTION_BITS) - 1;
 
-constexpr const char *LIGHT_DRIVER_NAME = "PWM";
+// First boot: on at half brightness.
+constexpr uint8_t DEFAULT_BRIGHTNESS = 128;
+
+void initLight()
+{
+  ledcAttach(LIGHT_PIN, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
+  ledcWrite(LIGHT_PIN, 0);
+}
+
+// Called by Matter when a controller changes the light, and by updateAccessory().
+// Matter brightness is 0-255.
+bool applyLight(bool on, uint8_t brightness)
+{
+  ledcWrite(LIGHT_PIN, on ? PWM_MAX * brightness / MatterDimmableLight::MAX_BRIGHTNESS : 0);
+  ESP_LOGI(TAG, "Light %s, brightness %u", on ? "on" : "off", brightness);
+
+  prefs.putBool(PREF_ON, on);
+  prefs.putUChar(PREF_BRIGHTNESS, brightness);
+  return true; // tells Matter the change was applied
+}
+
+void beginLight()
+{
+  bool on = prefs.getBool(PREF_ON, true);
+  uint8_t brightness = prefs.getUChar(PREF_BRIGHTNESS, DEFAULT_BRIGHTNESS);
+  light.begin(on, brightness);
+  light.onChange(applyLight);
+}
 
 #else
 #error "Define exactly one of LIGHT_DRIVER_RGB or LIGHT_DRIVER_PWM"
 #endif
 
-void initLight()
-{
-#if defined(LIGHT_DRIVER_PWM)
-  ledcAttach(LIGHT_PIN, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
-#endif
-}
+// Logs Matter state changes. While not paired, repeats the pairing codes
+// every PAIRING_INFO_INTERVAL_MS so they show up even if the serial monitor
+// was opened late.
+constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 60000;
 
-void setLevel(uint8_t percent)
+void matterStatusLoop()
 {
-  percent = min<uint8_t>(percent, 100);
-#if defined(LIGHT_DRIVER_PWM)
-  ledcWrite(LIGHT_PIN, PWM_MAX * percent / 100);
-#else
-  uint16_t level = 255 * percent / 100;
-  rgbLedWrite(LIGHT_PIN, colorR * level / 255, colorG * level / 255, colorB * level / 255);
-#endif
-}
+  static bool first = true;
+  static bool wasCommissioned = false;
+  static bool wasWifiConnected = false;
+  static bool wasOnline = false;
+  static uint32_t lastPairingInfoMs = 0;
 
-// RGB: advance the hue and set the matching fully saturated color.
-// PWM: a single-color light has no hue, so this does nothing.
-void stepColor()
-{
-#if defined(LIGHT_DRIVER_RGB)
-  hue = (hue + HUE_STEP) % 360;
-  uint8_t rise = (hue % 60) * 255 / 60; // 0 -> 255 across each 60 degree sector
-  uint8_t fall = 255 - rise;
-  switch (hue / 60)
+  bool commissioned = Matter.isDeviceCommissioned();
+  bool wifiConnected = Matter.isWiFiConnected();
+  bool online = Matter.isOnline();
+
+  if (!first && wasCommissioned && !commissioned)
   {
-  case 0: colorR = 255;  colorG = rise; colorB = 0;    break; // red -> yellow
-  case 1: colorR = fall; colorG = 255;  colorB = 0;    break; // yellow -> green
-  case 2: colorR = 0;    colorG = 255;  colorB = rise; break; // green -> cyan
-  case 3: colorR = 0;    colorG = fall; colorB = 255;  break; // cyan -> blue
-  case 4: colorR = rise; colorG = 0;    colorB = 255;  break; // blue -> magenta
-  default: colorR = 255; colorG = 0;    colorB = fall; break; // magenta -> red
+    // Removed from the last controller (BOOT button hold, or removed in the
+    // controller's app). Restart so the device opens for pairing again.
+    ESP_LOGW(TAG, "Matter: removed from all controllers, restarting");
+    delay(500);
+    ESP.restart();
   }
-#endif
+
+  if (!commissioned && (first || millis() - lastPairingInfoMs >= PAIRING_INFO_INTERVAL_MS))
+  {
+    lastPairingInfoMs = millis();
+    ESP_LOGI(TAG, "Matter: not paired. Manual pairing code: %s", Matter.getManualPairingCode().c_str());
+    ESP_LOGI(TAG, "Matter: QR code: %s", Matter.getOnboardingQRCodeUrl().c_str());
+  }
+  if (first || commissioned != wasCommissioned)
+  {
+    ESP_LOGI(TAG, "Matter: %s", commissioned ? "paired" : "waiting for pairing");
+  }
+  if (first || wifiConnected != wasWifiConnected)
+  {
+    ESP_LOGI(TAG, "Matter: WiFi %s", wifiConnected ? "connected" : "not connected");
+  }
+  if (first || online != wasOnline)
+  {
+    ESP_LOGI(TAG, "Matter: controller %s", online ? "connected" : "not connected");
+  }
+
+  first = false;
+  wasCommissioned = commissioned;
+  wasWifiConnected = wifiConnected;
+  wasOnline = online;
 }
 
-// Demo: fade up and down, one step per FADE_STEP_MS. The RGB driver also
-// cycles through colors. Non-blocking, so loop() keeps servicing WiFi.
-constexpr uint32_t FADE_STEP_MS = 20;
-
-void fadeLoop()
+void buttonLoop()
 {
-  static uint32_t lastStepMs = 0;
-  static int level = 0;
-  static int direction = 1;
-
-  if (millis() - lastStepMs < FADE_STEP_MS)
+  matterButtonEvent_t event;
+  while ((event = button.poll()) != MATTER_BUTTON_NONE)
   {
-    return;
-  }
-  lastStepMs = millis();
-
-  stepColor();
-  setLevel(level);
-
-  level += direction;
-  if (level >= 100 || level <= 0)
-  {
-    direction = -direction;
+    if (event == MATTER_BUTTON_CLICK)
+    {
+      ESP_LOGI(TAG, "Button: toggle light");
+      light.toggle();
+    }
+    else if (event == MATTER_BUTTON_LONG_HOLD)
+    {
+      ESP_LOGW(TAG, "Button: removing from all Matter controllers");
+      light = false;
+      Matter.decommission();
+    }
   }
 }
 
@@ -106,15 +182,22 @@ void setup()
 {
   Serial.begin(115200); // ESP_LOGx output goes to this port
   delay(1000);          // give USB CDC a moment so the first lines aren't lost
-  initLight();
-  setLevel(0);
   ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", LIGHT_DRIVER_NAME, LIGHT_PIN);
 
-  wifi.begin(WIFI_SSID, WIFI_PASSWORD);
+  button.begin(BUTTON_PIN);
+  initLight();
+
+  prefs.begin("light", false);
+  beginLight();
+
+  // Last step, after all endpoints are set up. Matter starts WiFi itself:
+  // with the network it got during pairing, or Bluetooth pairing if none.
+  Matter.begin();
+  light.updateAccessory(); // apply the restored state to the light
 }
 
 void loop()
 {
-  wifi.loop();
-  fadeLoop();
+  matterStatusLoop();
+  buttonLoop();
 }
