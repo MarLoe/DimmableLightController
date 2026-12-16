@@ -50,11 +50,22 @@ constexpr espHsvColor_t DEFAULT_COLOR = {0, 0, 128};
 
 void initLight() {}
 
-// Called by Matter when a controller changes the light, and by updateAccessory().
-bool applyLight(bool on, espHsvColor_t hsv)
+void writeLight(bool on, espHsvColor_t hsv)
 {
   espRgbColor_t rgb = on ? espHsvColorToRgbColor(hsv) : espRgbColor_t{0, 0, 0};
   rgbLedWrite(LIGHT_PIN, rgb.r, rgb.g, rgb.b);
+}
+
+// Puts the light back to the state Matter holds (after identify).
+void restoreLight() { writeLight(light.getOnOff(), light.getColorHSV()); }
+
+// Identify blink: bright white, or off.
+void writeIdentify(bool on) { rgbLedWrite(LIGHT_PIN, on ? 255 : 0, on ? 255 : 0, on ? 255 : 0); }
+
+// Called by Matter when a controller changes the light, and by updateAccessory().
+bool applyLight(bool on, espHsvColor_t hsv)
+{
+  writeLight(on, hsv);
   ESP_LOGI(TAG, "Light %s, HSV (%u, %u, %u)", on ? "on" : "off", hsv.h, hsv.s, hsv.v);
 
   prefs.putBool(PREF_ON, on);
@@ -91,11 +102,22 @@ void initLight()
   ledcWrite(LIGHT_PIN, 0);
 }
 
-// Called by Matter when a controller changes the light, and by updateAccessory().
 // Matter brightness is 0-255.
-bool applyLight(bool on, uint8_t brightness)
+void writeLight(bool on, uint8_t brightness)
 {
   ledcWrite(LIGHT_PIN, on ? PWM_MAX * brightness / MatterDimmableLight::MAX_BRIGHTNESS : 0);
+}
+
+// Puts the light back to the state Matter holds (after identify).
+void restoreLight() { writeLight(light.getOnOff(), light.getBrightness()); }
+
+// Identify blink: full brightness, or off.
+void writeIdentify(bool on) { ledcWrite(LIGHT_PIN, on ? PWM_MAX : 0); }
+
+// Called by Matter when a controller changes the light, and by updateAccessory().
+bool applyLight(bool on, uint8_t brightness)
+{
+  writeLight(on, brightness);
   ESP_LOGI(TAG, "Light %s, brightness %u", on ? "on" : "off", brightness);
 
   prefs.putBool(PREF_ON, on);
@@ -166,6 +188,102 @@ void matterStatusLoop()
   wasOnline = online;
 }
 
+// Identify: a controller asks the light to show which one it is, e.g. Apple
+// Home's "Identify Accessory" or during setup. The light then blinks.
+// onIdentify runs in the Matter task, so it only records the request; the
+// blinking runs in loop().
+struct IdentifyState
+{
+  bool active;
+  uint32_t periodMs;   // on/off half-period
+  uint32_t durationMs; // 0 = until the controller stops it
+};
+static volatile bool identifyChanged = false;
+static IdentifyState identifyRequest = {};
+static portMUX_TYPE identifyLock = portMUX_INITIALIZER_UNLOCKED;
+
+bool onIdentify(bool active)
+{
+  MatterIdentifyRequest req = light.getIdentifyRequest();
+  IdentifyState state = {active, 500, 0};
+  if (active && req.fromTriggerEffect)
+  {
+    // TriggerEffect has no stop command, so time the effect here.
+    switch (req.effectId)
+    {
+    case MatterIdentifyRequest::OKAY:
+      state = {true, 400, 400}; // one flash
+      break;
+    case MatterIdentifyRequest::BREATHE:
+      state = {true, 800, 15000};
+      break;
+    case MatterIdentifyRequest::CHANNEL_CHANGE:
+      state = {true, 150, 8000};
+      break;
+    case MatterIdentifyRequest::FINISH:
+    case MatterIdentifyRequest::STOP:
+      state = {false, 0, 0};
+      break;
+    default: // BLINK and unknown effects
+      state = {true, 200, 2000};
+      break;
+    }
+  }
+  ESP_LOGI(TAG, "Identify %s (%s, effect 0x%02x)", state.active ? "start" : "stop",
+           req.fromTriggerEffect ? "trigger effect" : "identify time", req.effectId);
+
+  portENTER_CRITICAL(&identifyLock);
+  identifyRequest = state;
+  identifyChanged = true;
+  portEXIT_CRITICAL(&identifyLock);
+  return true;
+}
+
+void identifyLoop()
+{
+  static IdentifyState state = {};
+  static uint32_t startMs = 0;
+  static uint32_t lastToggleMs = 0;
+  static bool blinkOn = false;
+
+  uint32_t now = millis();
+  if (identifyChanged)
+  {
+    portENTER_CRITICAL(&identifyLock);
+    IdentifyState next = identifyRequest;
+    identifyChanged = false;
+    portEXIT_CRITICAL(&identifyLock);
+
+    if (next.active)
+    {
+      startMs = lastToggleMs = now;
+      blinkOn = true;
+      writeIdentify(true);
+    }
+    else if (state.active)
+    {
+      restoreLight();
+    }
+    state = next;
+  }
+  if (!state.active)
+  {
+    return;
+  }
+
+  if (state.durationMs != 0 && now - startMs >= state.durationMs)
+  {
+    state.active = false;
+    restoreLight();
+  }
+  else if (now - lastToggleMs >= state.periodMs)
+  {
+    lastToggleMs = now;
+    blinkOn = !blinkOn;
+    writeIdentify(blinkOn);
+  }
+}
+
 void buttonLoop()
 {
   matterButtonEvent_t event;
@@ -196,6 +314,7 @@ void setup()
 
   prefs.begin("light", false);
   beginLight();
+  light.onIdentify(onIdentify);
 
   // Identity; must be set before Matter.begin().
   Matter.setVendorName(VENDOR_NAME);
@@ -211,5 +330,6 @@ void setup()
 void loop()
 {
   matterStatusLoop();
+  identifyLoop();
   buttonLoop();
 }

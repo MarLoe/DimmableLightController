@@ -81,6 +81,12 @@ board. That's fine for development, but a product needs its own codes.
 - **Hold 5 seconds:** remove the light from all controllers. It restarts and
   can be paired again.
 
+### Identify
+
+When a controller asks the light to identify itself (in Apple Home, **Identify
+Accessory** in the light's settings), the light blinks: white on the RGB LED,
+full brightness on PWM. Afterwards it goes back to its normal state.
+
 ## WiFi
 
 Matter owns the WiFi connection: it gets the network during pairing and
