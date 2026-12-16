@@ -30,21 +30,21 @@ static const char *VENDOR_NAME = "ML-Consulting";
 
 #if defined(LIGHT_DRIVER_RGB)
 #include "RgbDriver.h"
-using LightDriver = RgbDriver;
+static RgbDriver driver(LIGHT_LED_PIN);
 #elif defined(LIGHT_DRIVER_PWM)
 #include "PwmDriver.h"
-using LightDriver = PwmDriver;
+static PwmDriver driver(LIGHT_LED_PIN);
 #elif defined(LIGHT_DRIVER_ONOFF)
 #include "OnOffDriver.h"
-using LightDriver = OnOffDriver;
+static OnOffDriver driver(LIGHT_LED_PIN);
 #else
 #error "Define exactly one of LIGHT_DRIVER_RGB, LIGHT_DRIVER_PWM or LIGHT_DRIVER_ONOFF"
 #endif
 
-constexpr uint8_t LIGHT_PIN = LIGHT_LED_PIN;
 constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 
-static LightDriver light(LIGHT_PIN);
+// The rest of the firmware only uses the common LightDriver interface.
+static LightDriver &light = driver;
 static MatterButton button;
 
 // Logs Matter state changes. While not paired, repeats the pairing codes
@@ -217,7 +217,7 @@ void setup()
 {
   Serial.begin(115200); // ESP_LOGx output goes to this port
   delay(1000);          // give USB CDC a moment so the first lines aren't lost
-  ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", LightDriver::NAME, LIGHT_PIN);
+  ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", light.name(), light.pin());
 
   button.begin(BUTTON_PIN);
   light.begin();

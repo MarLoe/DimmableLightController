@@ -2,42 +2,26 @@
 
 #if defined(LIGHT_DRIVER_RGB)
 
-#include <Arduino.h>
-#include <Matter.h>
-#include <Preferences.h>
+#include "LightDriver.h"
 
 // Drives a WS2812 RGB LED (e.g. the onboard LED, RGB_BUILTIN) as a Matter
-// color light. Same interface as PwmDriver; main.cpp picks one at compile time.
-class RgbDriver
+// color light.
+class RgbDriver : public LightDriver
 {
 public:
-  static constexpr const char *NAME = "RGB";
+  explicit RgbDriver(uint8_t pin) : LightDriver(pin, _light) {}
 
-  explicit RgbDriver(uint8_t pin) : _pin(pin) {}
+  const char *name() const override { return "RGB"; }
 
-  // Sets up the LED and the Matter endpoint with the state saved in flash.
-  // Call before Matter.begin().
-  void begin();
+  // Identify blink: bright white, or off.
+  void showIdentify(bool on) override;
+  void restore() override { write(_light.getOnOff(), _light.getColorHSV()); }
 
-  // Applies the Matter state to the LED. Call after Matter.begin().
-  void update() { _light.updateAccessory(); }
-
-  // Changes the light through Matter, so controllers see the change too.
-  void toggle() { _light.toggle(); }
-  void turnOff() { _light = false; }
-
-  // Identify blink: bright white, or off. restore() puts the LED back to the
-  // state Matter holds.
-  void showIdentify(bool on);
-  void restore() { write(_light.getOnOff(), _light.getColorHSV()); }
-
-  // The Matter endpoint, e.g. for onIdentify().
-  MatterEndPoint &endpoint() { return _light; }
+protected:
+  void beginLight(bool on) override;
 
 private:
-  uint8_t _pin;
   MatterColorLight _light;
-  Preferences _prefs;
 
   void write(bool on, espHsvColor_t hsv);
   bool onChange(bool on, espHsvColor_t hsv);

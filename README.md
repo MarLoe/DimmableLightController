@@ -137,6 +137,8 @@ to put it in download mode.
 
 - `platformio.ini`: board definition and build environments
 - `src/main.cpp`: the firmware: Matter, Identify and the BOOT button
+- `include/LightDriver.h`, `src/LightDriver.cpp`: the abstract base class of
+  the drivers
 - `include/RgbDriver.h`, `src/RgbDriver.cpp`: the RGB LED as a Matter color
   light, compiled only with `LIGHT_DRIVER_RGB`
 - `include/PwmDriver.h`, `src/PwmDriver.cpp`: a PWM light as a Matter dimmable
@@ -145,9 +147,11 @@ to put it in download mode.
   light, compiled only with `LIGHT_DRIVER_ONOFF`
 - `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
-All driver classes have the same methods (`begin`, `update`, `toggle`,
-`turnOff`, `showIdentify`, `restore`, `endpoint`), and `main.cpp` uses
-whichever one the env selects as `LightDriver`.
+The drivers derive from `LightDriver`, which holds what they share: the pin,
+the state saved in flash, and switching the light on, off or toggling it
+through Matter. Each driver adds its Matter light type and how it drives the
+hardware. `main.cpp` creates the driver the env selects and then uses it only
+through `LightDriver`.
 
 ## License
 
