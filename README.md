@@ -132,8 +132,16 @@ to put it in download mode.
 ## Project layout
 
 - `platformio.ini`: board definition and build environments
-- `src/main.cpp`: the firmware: both light drivers, Matter and the BOOT button
-- `include/`, `lib/`, `test/`: PlatformIO's standard folders, empty for now
+- `src/main.cpp`: the firmware: Matter, Identify and the BOOT button
+- `include/RgbDriver.h`, `src/RgbDriver.cpp`: the RGB LED as a Matter color
+  light, compiled only with `LIGHT_DRIVER_RGB`
+- `include/PwmDriver.h`, `src/PwmDriver.cpp`: a PWM light as a Matter dimmable
+  light, compiled only with `LIGHT_DRIVER_PWM`
+- `lib/`, `test/`: PlatformIO's standard folders, empty for now
+
+Both driver classes have the same methods (`begin`, `update`, `toggle`,
+`turnOff`, `showIdentify`, `restore`, `endpoint`), and `main.cpp` uses
+whichever one the env selects as `LightDriver`.
 
 ## License
 
