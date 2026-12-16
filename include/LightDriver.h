@@ -24,6 +24,9 @@ public:
   // it. Call before Matter.begin().
   void begin();
 
+  // Runs the Identify blink. Call from loop().
+  void loop();
+
   // Applies the Matter state to the light. Call after Matter.begin().
   void update();
 
@@ -31,12 +34,7 @@ public:
   void toggle() { setOn(!isOn()); }
   void turnOff() { setOn(false); }
 
-  // Identify blink: showIdentify() turns the blink on or off; restore() puts
-  // the light back to the state Matter holds.
-  virtual void showIdentify(bool on) = 0;
-  virtual void restore() = 0;
-
-  // The Matter endpoint, e.g. for onIdentify().
+  // The Matter endpoint.
   MatterEndPoint &endpoint() { return _endpoint; }
 
 protected:
@@ -52,6 +50,11 @@ protected:
   // state; a driver reads its other saved values from _prefs.
   virtual void beginLight(bool on) = 0;
 
+  // Identify blink: showIdentify() turns the blink on or off; restore() puts
+  // the light back to the state Matter holds.
+  virtual void showIdentify(bool on) = 0;
+  virtual void restore() = 0;
+
   // The on/off state Matter holds, and changing it through Matter. Every
   // Matter light has the On/Off cluster, so this works for all drivers.
   bool isOn();
@@ -59,4 +62,28 @@ protected:
 
   // Saves the on/off state, for drivers to call when Matter changes the light.
   void saveOn(bool on);
+
+private:
+  // Identify: a controller asks the light to show which one it is, e.g. Apple
+  // Home's "Identify Accessory". The light then blinks. onIdentify() runs in
+  // the Matter task, so it only records the request; loop() blinks.
+  struct IdentifyState
+  {
+    bool active;
+    uint32_t periodMs;   // on/off half-period
+    uint32_t durationMs; // 0 = until the controller stops it
+  };
+
+  // Request from the Matter task, guarded by _identifyLock.
+  volatile bool _identifyChanged = false;
+  IdentifyState _identifyRequest = {};
+  portMUX_TYPE _identifyLock = portMUX_INITIALIZER_UNLOCKED;
+
+  // Blink state, used only by loop().
+  IdentifyState _identify = {};
+  uint32_t _identifyStartMs = 0;
+  uint32_t _identifyToggleMs = 0;
+  bool _identifyBlinkOn = false;
+
+  bool onIdentify(bool active);
 };

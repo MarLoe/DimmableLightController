@@ -13,11 +13,11 @@ public:
 
   const char *name() const override { return "RGB"; }
 
+protected:
   // Identify blink: bright white, or off.
   void showIdentify(bool on) override;
   void restore() override { write(_light.getOnOff(), _light.getColorHSV()); }
 
-protected:
   void beginLight(bool on) override;
 
 private:

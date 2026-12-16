@@ -12,11 +12,11 @@ public:
 
   const char *name() const override { return "PWM"; }
 
+protected:
   // Identify blink: full brightness, or off.
   void showIdentify(bool on) override;
   void restore() override { write(_light.getOnOff(), _light.getBrightness()); }
 
-protected:
   void beginLight(bool on) override;
 
 private:

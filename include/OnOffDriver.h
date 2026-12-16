@@ -12,11 +12,11 @@ public:
 
   const char *name() const override { return "on/off"; }
 
+protected:
   // Identify blink: on, or off.
   void showIdentify(bool on) override { write(on); }
   void restore() override { write(_light.getOnOff()); }
 
-protected:
   void beginLight(bool on) override;
 
 private:

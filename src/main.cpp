@@ -98,102 +98,6 @@ void matterStatusLoop()
   wasOnline = online;
 }
 
-// Identify: a controller asks the light to show which one it is, e.g. Apple
-// Home's "Identify Accessory" or during setup. The light then blinks.
-// onIdentify runs in the Matter task, so it only records the request; the
-// blinking runs in loop().
-struct IdentifyState
-{
-  bool active;
-  uint32_t periodMs;   // on/off half-period
-  uint32_t durationMs; // 0 = until the controller stops it
-};
-static volatile bool identifyChanged = false;
-static IdentifyState identifyRequest = {};
-static portMUX_TYPE identifyLock = portMUX_INITIALIZER_UNLOCKED;
-
-bool onIdentify(bool active)
-{
-  MatterIdentifyRequest req = light.endpoint().getIdentifyRequest();
-  IdentifyState state = {active, 500, 0};
-  if (active && req.fromTriggerEffect)
-  {
-    // TriggerEffect has no stop command, so time the effect here.
-    switch (req.effectId)
-    {
-    case MatterIdentifyRequest::OKAY:
-      state = {true, 400, 400}; // one flash
-      break;
-    case MatterIdentifyRequest::BREATHE:
-      state = {true, 800, 15000};
-      break;
-    case MatterIdentifyRequest::CHANNEL_CHANGE:
-      state = {true, 150, 8000};
-      break;
-    case MatterIdentifyRequest::FINISH:
-    case MatterIdentifyRequest::STOP:
-      state = {false, 0, 0};
-      break;
-    default: // BLINK and unknown effects
-      state = {true, 200, 2000};
-      break;
-    }
-  }
-  ESP_LOGI(TAG, "Identify %s (%s, effect 0x%02x)", state.active ? "start" : "stop",
-           req.fromTriggerEffect ? "trigger effect" : "identify time", req.effectId);
-
-  portENTER_CRITICAL(&identifyLock);
-  identifyRequest = state;
-  identifyChanged = true;
-  portEXIT_CRITICAL(&identifyLock);
-  return true;
-}
-
-void identifyLoop()
-{
-  static IdentifyState state = {};
-  static uint32_t startMs = 0;
-  static uint32_t lastToggleMs = 0;
-  static bool blinkOn = false;
-
-  uint32_t now = millis();
-  if (identifyChanged)
-  {
-    portENTER_CRITICAL(&identifyLock);
-    IdentifyState next = identifyRequest;
-    identifyChanged = false;
-    portEXIT_CRITICAL(&identifyLock);
-
-    if (next.active)
-    {
-      startMs = lastToggleMs = now;
-      blinkOn = true;
-      light.showIdentify(true);
-    }
-    else if (state.active)
-    {
-      light.restore();
-    }
-    state = next;
-  }
-  if (!state.active)
-  {
-    return;
-  }
-
-  if (state.durationMs != 0 && now - startMs >= state.durationMs)
-  {
-    state.active = false;
-    light.restore();
-  }
-  else if (now - lastToggleMs >= state.periodMs)
-  {
-    lastToggleMs = now;
-    blinkOn = !blinkOn;
-    light.showIdentify(blinkOn);
-  }
-}
-
 void buttonLoop()
 {
   matterButtonEvent_t event;
@@ -221,7 +125,6 @@ void setup()
 
   button.begin(BUTTON_PIN);
   light.begin();
-  light.endpoint().onIdentify(onIdentify);
 
   // Identity; must be set before Matter.begin().
   Matter.setVendorName(VENDOR_NAME);
@@ -237,6 +140,6 @@ void setup()
 void loop()
 {
   matterStatusLoop();
-  identifyLoop();
+  light.loop(); // Identify blink
   buttonLoop();
 }
