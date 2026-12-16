@@ -10,7 +10,8 @@ void OnOffDriver::beginLight(bool on)
   write(false);
 
   _light.begin(on);
-  _light.onChange([this](bool on) { return onChange(on); });
+  _light.onChange([this](bool on)
+                  { return onChange(on); });
 }
 
 // Called by Matter when a controller changes the light.

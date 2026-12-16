@@ -22,7 +22,8 @@ void RgbDriver::beginLight(bool on)
   espHsvColor_t hsv = unpackHsv(_prefs.getUInt(PREF_HSV, packHsv(DEFAULT_COLOR)));
 
   _light.begin(on, hsv);
-  _light.onChange([this](bool on, espHsvColor_t hsv) { return onChange(on, hsv); });
+  _light.onChange([this](bool on, espHsvColor_t hsv)
+                  { return onChange(on, hsv); });
 }
 
 void RgbDriver::showIdentify(bool on)

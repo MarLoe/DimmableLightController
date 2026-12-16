@@ -21,7 +21,8 @@ void PwmDriver::beginLight(bool on)
   uint8_t brightness = _prefs.getUChar(PREF_BRIGHTNESS, DEFAULT_BRIGHTNESS);
 
   _light.begin(on, brightness);
-  _light.onChange([this](bool on, uint8_t brightness) { return onChange(on, brightness); });
+  _light.onChange([this](bool on, uint8_t brightness)
+                  { return onChange(on, brightness); });
 }
 
 void PwmDriver::showIdentify(bool on) { ledcWrite(_pin, on ? PWM_MAX : 0); }

@@ -11,7 +11,8 @@ void LightDriver::begin()
 {
   _prefs.begin(PREF_NAMESPACE, false);
   beginLight(_prefs.getBool(PREF_ON, true)); // first boot: on
-  _endpoint.onIdentify([this](bool active) { return onIdentify(active); });
+  _endpoint.onIdentify([this](bool active)
+                       { return onIdentify(active); });
 }
 
 void LightDriver::update()
