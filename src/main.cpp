@@ -7,9 +7,10 @@
 // Home Assistant (multi-admin).
 //
 // The light driver is chosen at compile time by the PlatformIO env:
-//   LIGHT_DRIVER_RGB  RgbDriver: onboard WS2812 RGB LED, a Matter color light
-//   LIGHT_DRIVER_PWM  PwmDriver: PWM (LEDC) on a GPIO, a Matter dimmable light
-// LIGHT_LED_PIN sets the pin for either driver.
+//   LIGHT_DRIVER_RGB    RgbDriver: onboard WS2812 RGB LED, a Matter color light
+//   LIGHT_DRIVER_PWM    PwmDriver: PWM (LEDC) on a GPIO, a Matter dimmable light
+//   LIGHT_DRIVER_ONOFF  OnOffDriver: a GPIO switched on or off, a Matter on/off light
+// LIGHT_LED_PIN sets the pin for every driver.
 //
 // BOOT button: click toggles the light, hold 5 s to remove it from all
 // controllers (decommission) so it can be paired again.
@@ -33,8 +34,11 @@ using LightDriver = RgbDriver;
 #elif defined(LIGHT_DRIVER_PWM)
 #include "PwmDriver.h"
 using LightDriver = PwmDriver;
+#elif defined(LIGHT_DRIVER_ONOFF)
+#include "OnOffDriver.h"
+using LightDriver = OnOffDriver;
 #else
-#error "Define exactly one of LIGHT_DRIVER_RGB or LIGHT_DRIVER_PWM"
+#error "Define exactly one of LIGHT_DRIVER_RGB, LIGHT_DRIVER_PWM or LIGHT_DRIVER_ONOFF"
 #endif
 
 constexpr uint8_t LIGHT_PIN = LIGHT_LED_PIN;

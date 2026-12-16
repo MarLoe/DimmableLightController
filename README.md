@@ -6,15 +6,17 @@ built with PlatformIO and the Arduino framework.
 
 The light is a [Matter](https://csa-iot.org/all-solutions/matter/) accessory
 over WiFi, so Apple Home, Home Assistant and other Matter controllers can
-switch and dim it. It can drive two kinds of light, chosen when you build:
+switch and dim it. It can drive three kinds of light, chosen when you build:
 
 - **RGB**: the board's onboard WS2812 RGB LED on GPIO21, as a Matter color
   light (on/off, brightness and color).
 - **PWM**: a single-color light on a GPIO, dimmed with the ESP32's LEDC PWM
   (5 kHz, 10-bit), as a Matter dimmable light (on/off and brightness).
+- **On/off**: a light on a GPIO that is only switched on or off (HIGH is on),
+  as a Matter on/off light.
 
 The light remembers its last state in flash and restores it after a power cut.
-On first boot it is on at half brightness (white for RGB).
+On first boot it is on, at half brightness for RGB (white) and PWM.
 
 ## Requirements
 
@@ -26,21 +28,23 @@ On first boot it is on at half brightness (white for RGB).
 ## Build environments
 
 `platformio.ini` defines the board once, in the `[waveshare_esp32_s3_zero]`
-section, and two build environments that extend it:
+section, and three build environments that extend it:
 
-| Environment                   | Driver | Matter device  | Pin                         |
-| ----------------------------- | ------ | -------------- | --------------------------- |
-| `waveshare_esp32_s3_zero_rgb` | RGB    | Color light    | Onboard LED (`RGB_BUILTIN`) |
-| `waveshare_esp32_s3_zero_pwm` | PWM    | Dimmable light | GPIO1                       |
+| Environment                     | Driver | Matter device  | Pin                         |
+| ------------------------------- | ------ | -------------- | --------------------------- |
+| `waveshare_esp32_s3_zero_rgb`   | RGB    | Color light    | Onboard LED (`RGB_BUILTIN`) |
+| `waveshare_esp32_s3_zero_pwm`   | PWM    | Dimmable light | GPIO1                       |
+| `waveshare_esp32_s3_zero_onoff` | On/off | On/off light   | GPIO1                       |
 
 The RGB environment is the default.
 
 Each environment sets two build flags:
 
-- `LIGHT_DRIVER_RGB` or `LIGHT_DRIVER_PWM` chooses the driver.
+- `LIGHT_DRIVER_RGB`, `LIGHT_DRIVER_PWM` or `LIGHT_DRIVER_ONOFF` chooses the
+  driver.
 - `LIGHT_LED_PIN` sets the pin the driver uses.
 
-To dim a light on another GPIO, change `LIGHT_LED_PIN` in the PWM environment.
+To use another GPIO, change `LIGHT_LED_PIN` in the PWM or on/off environment.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
@@ -85,7 +89,7 @@ board. That's fine for development, but a product needs its own codes.
 
 When a controller asks the light to identify itself (in Apple Home, **Identify
 Accessory** in the light's settings), the light blinks: white on the RGB LED,
-full brightness on PWM. Afterwards it goes back to its normal state.
+full brightness on PWM, simply on and off for the on/off light. Afterwards it goes back to its normal state.
 
 ## WiFi
 
@@ -101,10 +105,10 @@ Build the default (RGB) environment:
 pio run
 ```
 
-Build both environments:
+Build all environments (`pio run` alone builds only the default):
 
 ```bash
-pio run -e waveshare_esp32_s3_zero_rgb -e waveshare_esp32_s3_zero_pwm
+pio run -e waveshare_esp32_s3_zero_rgb -e waveshare_esp32_s3_zero_pwm -e waveshare_esp32_s3_zero_onoff
 ```
 
 Flash the board and open the serial monitor (115200 baud):
@@ -137,9 +141,11 @@ to put it in download mode.
   light, compiled only with `LIGHT_DRIVER_RGB`
 - `include/PwmDriver.h`, `src/PwmDriver.cpp`: a PWM light as a Matter dimmable
   light, compiled only with `LIGHT_DRIVER_PWM`
+- `include/OnOffDriver.h`, `src/OnOffDriver.cpp`: a GPIO as a Matter on/off
+  light, compiled only with `LIGHT_DRIVER_ONOFF`
 - `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
-Both driver classes have the same methods (`begin`, `update`, `toggle`,
+All driver classes have the same methods (`begin`, `update`, `toggle`,
 `turnOff`, `showIdentify`, `restore`, `endpoint`), and `main.cpp` uses
 whichever one the env selects as `LightDriver`.
 
