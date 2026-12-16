@@ -4,6 +4,11 @@
 
 static const char *TAG = "rgb";
 
+// Color order of the LED (platformio.ini). The usual WS2812 order is GRB.
+#ifndef LIGHT_RGB_ORDER
+#define LIGHT_RGB_ORDER LED_COLOR_ORDER_GRB
+#endif
+
 // The last light state is kept in flash, so the light comes back the same
 // after a power cut.
 static const char *PREF_NAMESPACE = "light";
@@ -29,13 +34,13 @@ void RgbDriver::begin()
 void RgbDriver::showIdentify(bool on)
 {
   uint8_t level = on ? 255 : 0;
-  rgbLedWrite(_pin, level, level, level);
+  rgbLedWriteOrdered(_pin, LIGHT_RGB_ORDER, level, level, level);
 }
 
 void RgbDriver::write(bool on, espHsvColor_t hsv)
 {
   espRgbColor_t rgb = on ? espHsvColorToRgbColor(hsv) : espRgbColor_t{0, 0, 0};
-  rgbLedWrite(_pin, rgb.r, rgb.g, rgb.b);
+  rgbLedWriteOrdered(_pin, LIGHT_RGB_ORDER, rgb.r, rgb.g, rgb.b);
 }
 
 // Called by Matter when a controller changes the light, and by update().
