@@ -17,6 +17,13 @@
 
 static const char *TAG = "main";
 
+// Name the accessory shows in Matter controllers (e.g. when adding it in
+// Apple Home). Without it, Apple Home shows "Accessory".
+static const char *DEVICE_NAME = "DimmableLight";
+
+// Manufacturer shown in the controller's accessory details.
+static const char *VENDOR_NAME = "ML-Consulting";
+
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
 #endif
@@ -189,6 +196,11 @@ void setup()
 
   prefs.begin("light", false);
   beginLight();
+
+  // Identity; must be set before Matter.begin().
+  Matter.setVendorName(VENDOR_NAME);
+  Matter.setProductName(DEVICE_NAME);
+  Matter.setDeviceName(DEVICE_NAME);
 
   // Last step, after all endpoints are set up. Matter starts WiFi itself:
   // with the network it got during pairing, or Bluetooth pairing if none.

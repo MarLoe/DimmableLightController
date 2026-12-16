@@ -67,6 +67,11 @@ the Home app, choose **Turn On Pairing Mode**, and add the code it shows in
 Home Assistant's Matter integration. Both then control the light at the same
 time.
 
+The light shows up as "DimmableLight" (`DEVICE_NAME` in `src/main.cpp`), with
+"ML-Consulting" as manufacturer (`VENDOR_NAME`).
+Changing the name in the firmware doesn't rename a light that is already
+paired; rename it in the controller's app instead.
+
 The pairing code is the Matter SDK's default test code, the same on every
 board. That's fine for development, but a product needs its own codes.
 
