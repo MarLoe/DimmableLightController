@@ -27,29 +27,33 @@ On first boot it is on, at half brightness for RGB (white) and PWM.
 
 ## Build environments
 
-`platformio.ini` defines the board once, in the `[waveshare_esp32_s3_zero]`
-section, and three build environments that extend it:
+`platformio.ini` has one build environment:
 
-| Environment                     | Driver | Matter device  | Pin                         |
-| ------------------------------- | ------ | -------------- | --------------------------- |
-| `waveshare_esp32_s3_zero_rgb`   | RGB    | Color light    | Onboard LED (`RGB_BUILTIN`) |
-| `waveshare_esp32_s3_zero_pwm`   | PWM    | Dimmable light | GPIO1                       |
-| `waveshare_esp32_s3_zero_onoff` | On/off | On/off light   | GPIO1                       |
+| Environment               | Board                   | Driver | Matter device | Pin                         |
+| ------------------------- | ----------------------- | ------ | ------------- | --------------------------- |
+| `matter_light_controller` | Waveshare ESP32-S3-Zero | RGB    | Color light   | Onboard LED (`RGB_BUILTIN`) |
 
-The RGB environment is the default.
+The onboard LED takes its colors in GRB order, so the environment also sets
+`LIGHT_RGB_ORDER=LED_COLOR_ORDER_GRB`.
 
-Each environment sets two build flags:
+The light types are defined in the `[rgb]`, `[pwm]` and `[onoff]` sections.
+Each sets two build flags:
 
 - `LIGHT_DRIVER_RGB`, `LIGHT_DRIVER_PWM` or `LIGHT_DRIVER_ONOFF` chooses the
-  driver.
-- `LIGHT_LED_PIN` sets the pin the driver uses.
+  driver: a Matter color light, dimmable light or on/off light.
+- `LIGHT_LED_PIN` sets the pin the driver uses: the onboard LED for RGB, GPIO1
+  for PWM and on/off.
 
-To use another GPIO, change `LIGHT_LED_PIN` in the PWM or on/off environment.
+To build another light type, add an environment that uses `${pwm.build_flags}`
+or `${onoff.build_flags}` instead of `${rgb.build_flags}`. To use another GPIO,
+change `LIGHT_LED_PIN` in the `[pwm]` or `[onoff]` section.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
-The board uses the `huge_app.csv` partition table (3 MB app, no OTA updates),
-because Matter, WiFi and Bluetooth don't fit the default 1.3 MB app partition.
+The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
+partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
+Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
+is about 1.9 MB (92% of a partition).
 
 ## Pairing with Matter
 
@@ -99,30 +103,27 @@ reconnects by itself. The firmware logs the Matter state as it changes
 
 ## Build and flash
 
-Build the default (RGB) environment:
+Build the firmware:
 
 ```bash
 pio run
 ```
 
-Build all environments (`pio run` alone builds only the default):
-
-```bash
-pio run -e waveshare_esp32_s3_zero_rgb -e waveshare_esp32_s3_zero_pwm -e waveshare_esp32_s3_zero_onoff
-```
-
 Flash the board and open the serial monitor (115200 baud):
 
 ```bash
-pio run -e waveshare_esp32_s3_zero_rgb -t upload -t monitor
+pio run -t upload -t monitor
 ```
 
-At startup the firmware logs the driver and pin it uses, then the Matter
+`pio run` builds only the default environment. With more than one, name the
+others with `-e`, for example `pio run -e matter_light_controller`.
+
+At startup the firmware logs its version and the driver and pin it uses, then the Matter
 state. Each line starts with a log prefix (level, file and line), then the
 message, for example:
 
 ```
-DimmableLight started (RGB driver, pin 70)
+DimmableLight v1.2.0 started (RGB driver, pin 70)
 ```
 
 The log level is set with `CORE_DEBUG_LEVEL` in `platformio.ini`.
@@ -132,6 +133,44 @@ that the Arduino core uses for the WS2812 LED.
 
 If the upload can't find the board, hold the BOOT button while you plug it in
 to put it in download mode.
+
+## Updating over WiFi (OTA)
+
+Changing the partition table always needs USB, so the first flash with OTA
+support has to be over USB. After that, release builds update themselves.
+
+Release builds check this repo's GitHub releases once WiFi is up and then once
+a day. When a newer release exists, the board downloads the firmware for its
+own light type over HTTPS, installs it in the other app partition and
+restarts. The saved light state is restored afterwards.
+
+To publish a release, push a version tag:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The `Release` GitHub Actions workflow (`.github/workflows/release.yml`) then
+builds every environment in `platformio.ini` and creates a release with
+`version.txt` and one `DimmableLight-<environment>.bin` per environment, such
+as `DimmableLight-matter_light_controller.bin`. Each board downloads the file
+for the environment it was built with. A new environment is released
+automatically; renaming one stops the boards built with the old name from
+finding updates.
+
+The firmware version comes from `git describe` at build time and is logged at
+startup. Only a build of an exact tag (`v1.2.0`) updates itself; a development
+build (such as `v1.2.0-3-gabc1234-dirty`) never checks, so firmware you flash
+while working on it isn't replaced. To go back to automatic updates, flash a
+release build.
+
+New firmware has to prove itself: it is only marked as good once it is on
+WiFi. If it crashes or restarts before that, the board goes back to the
+previous firmware.
+
+The repo must be public, so the board can download releases without logging
+in.
 
 ## Project layout
 
@@ -145,6 +184,11 @@ to put it in download mode.
   light, compiled only with `LIGHT_DRIVER_PWM`
 - `include/OnOffDriver.h`, `src/OnOffDriver.cpp`: a GPIO as a Matter on/off
   light, compiled only with `LIGHT_DRIVER_ONOFF`
+- `partitions.csv`: the flash layout, with two app partitions for OTA
+- `include/ReleaseUpdate.h`, `src/ReleaseUpdate.cpp`: updates pulled from
+  GitHub releases, and confirming new firmware
+- `scripts/firmware_version.py`: sets the firmware version from git
+- `.github/workflows/release.yml`: builds and publishes a release for a tag
 - `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
 The drivers derive from `LightDriver`, which holds what they share: the pin,

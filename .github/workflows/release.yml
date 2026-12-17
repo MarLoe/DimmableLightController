@@ -1,0 +1,59 @@
+# Builds the firmware for every env in platformio.ini when a version tag is
+# pushed (e.g. `git tag v1.2.0 && git push origin v1.2.0`) and publishes a
+# GitHub release with:
+#   version.txt              the tag, read by the boards (ReleaseUpdate)
+#   DimmableLight-<env>.bin  firmware for each env, e.g.
+#                            DimmableLight-matter_light_controller.bin
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags, for the firmware version
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      # Every [env:...] in platformio.ini, so new envs are released too
+      - name: List envs
+        run: |
+          pio project config --json-output | python3 -c '
+          import json, sys
+          envs = [s[4:] for s, _ in json.load(sys.stdin) if s.startswith("env:")]
+          print("ENVS=" + " ".join(envs))
+          ' >> "$GITHUB_ENV"
+
+      - name: Build
+        run: pio run $(printf -- "-e %s " $ENVS)
+
+      - name: Collect files
+        run: |
+          mkdir dist
+          for env in $ENVS; do
+            cp ".pio/build/${env}/firmware.bin" "dist/DimmableLight-${env}.bin"
+          done
+          echo "${GITHUB_REF_NAME}" > dist/version.txt
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes

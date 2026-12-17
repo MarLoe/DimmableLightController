@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <Matter.h>
 
+#include "ReleaseUpdate.h"
+
 // DimmableLight as a Matter accessory over WiFi. Pair it in Apple Home (or any
 // Matter controller) with the QR code or manual pairing code from the log; the
 // phone hands over the WiFi network via Bluetooth. Share it from there to
@@ -14,6 +16,8 @@
 //
 // BOOT button: click toggles the light, hold 5 s to remove it from all
 // controllers (decommission) so it can be paired again.
+//
+// Firmware updates over WiFi are pulled from GitHub releases (ReleaseUpdate.h).
 
 static const char *TAG = "main";
 
@@ -46,6 +50,7 @@ constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 // The rest of the firmware only uses the common LightDriver interface.
 static LightDriver &light = driver;
 static MatterButton button;
+static ReleaseUpdate release;
 
 // Logs Matter state changes. While not paired, repeats the pairing codes
 // every PAIRING_INFO_INTERVAL_MS so they show up even if the serial monitor
@@ -121,7 +126,7 @@ void setup()
 {
   Serial.begin(115200); // ESP_LOGx output goes to this port
   delay(1000);          // give USB CDC a moment so the first lines aren't lost
-  ESP_LOGI(TAG, "DimmableLight started (%s driver, pin %u)", light.name(), light.pin());
+  ESP_LOGI(TAG, "DimmableLight %s started (%s driver, pin %u)", FIRMWARE_VERSION, light.name(), light.pin());
 
   button.begin(BUTTON_PIN);
   light.begin();
@@ -141,5 +146,6 @@ void loop()
 {
   matterStatusLoop();
   light.loop(); // Identify blink
+  release.loop();
   buttonLoop();
 }
