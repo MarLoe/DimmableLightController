@@ -34,6 +34,21 @@ static const char *DEVICE_NAME = "DimmableLight";
 // Manufacturer shown in the controller's accessory details.
 static const char *VENDOR_NAME = "ML-Consulting";
 
+constexpr uint8_t BUTTON_PIN = BOOT_PIN;
+
+// How often the pairing codes are logged while not paired.
+constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 60000;
+
+// How long WiFi or the IP address may be missing before it counts as an error;
+// connecting at startup takes a few seconds.
+constexpr uint32_t NETWORK_GRACE_MS = 15000;
+// The pairing window closes briefly while pairing starts and ends.
+constexpr uint32_t PAIRING_CLOSED_GRACE_MS = 5000;
+// Events that are over once they happen are shown this long.
+constexpr uint32_t CRASHED_SHOW_MS = 10000;
+constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
+constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
+
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
 #endif
@@ -55,23 +70,11 @@ static OnOffDriver driver(LIGHT_LED_PIN);
 #error "Define exactly one of LIGHT_DRIVER_RGB, LIGHT_DRIVER_PWM or LIGHT_DRIVER_ONOFF"
 #endif
 
-constexpr uint8_t BUTTON_PIN = BOOT_PIN;
-
 // The rest of the firmware only uses the common LightDriver interface.
 static LightDriver &light = driver;
 static MatterButton button;
 static ReleaseUpdate release;
 static StatusLed statusLed(STATUS_LED_PIN);
-
-// How long WiFi or the IP address may be missing before it counts as an error;
-// connecting at startup takes a few seconds.
-constexpr uint32_t NETWORK_GRACE_MS = 15000;
-// The pairing window closes briefly while pairing starts and ends.
-constexpr uint32_t PAIRING_CLOSED_GRACE_MS = 5000;
-// Events that are over once they happen are shown this long.
-constexpr uint32_t CRASHED_SHOW_MS = 10000;
-constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
-constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
 
 // Set by onMatterEvent() in the Matter task, read by loop().
 static volatile bool pairingActive = false;
@@ -196,8 +199,6 @@ void statusLoop()
 // Logs Matter state changes. While not paired, repeats the pairing codes
 // every PAIRING_INFO_INTERVAL_MS so they show up even if the serial monitor
 // was opened late.
-constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 60000;
-
 void matterStatusLoop()
 {
   static bool first = true;
