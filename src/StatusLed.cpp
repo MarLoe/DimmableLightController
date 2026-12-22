@@ -28,6 +28,8 @@ static Pattern patternOf(Status status)
     return {"pairing", 0, 0, 64, 100, 100};
   case Status::PairingFailed:
     return {"pairing failed", 64, 0, 0, 100, 100};
+  case Status::Connecting:
+    return {"connecting to the network", 0, 64, 0, 100, 100};
   case Status::NoWiFi:
     return {"no WiFi connection", 64, 0, 0, 500, 500};
   case Status::MatterFailed:

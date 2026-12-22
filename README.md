@@ -164,6 +164,7 @@ works.
 | Blue, blinking              | Not paired; waiting for pairing                                       |
 | Blue, blinking fast         | Pairing in progress                                                   |
 | Red, blinking fast (5 s)    | Pairing failed                                                        |
+| Green, blinking fast        | Paired, connecting to the network                                     |
 | Red, blinking               | Paired, but no WiFi connection for 15 s                               |
 | Red, steady                 | Matter didn't start                                                   |
 | Yellow, blinking            | On WiFi, but no IPv4 address for 15 s                                 |

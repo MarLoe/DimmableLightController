@@ -9,6 +9,7 @@ enum class Status
   Unpaired,      // blue, blinking: waiting for pairing
   Pairing,       // blue, blinking fast: pairing in progress
   PairingFailed, // red, blinking fast
+  Connecting,    // green, blinking fast: paired, connecting to the network
   NoWiFi,        // red, blinking: can't connect to WiFi
   MatterFailed,  // red, steady: Matter didn't start
   NoIpAddress,   // yellow, blinking: on WiFi, but no IPv4 address

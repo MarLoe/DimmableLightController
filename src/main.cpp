@@ -50,8 +50,8 @@ constexpr uint32_t UNPAIRED_SLEEP_DELAY_MS = 30000;
 constexpr uint32_t NO_WIFI_SLEEP_DELAY_MS = 30000;
 constexpr uint32_t NO_WIFI_SLEEP_MS = 2 * 60 * 1000;
 
-// How long WiFi or the IP address may be missing before it counts as an error;
-// connecting at startup takes a few seconds.
+// How long WiFi or the IP address may be missing before it counts as an error.
+// Until then the status is Status::Connecting.
 constexpr uint32_t NETWORK_GRACE_MS = 15000;
 // Events that are over once they happen are shown this long.
 constexpr uint32_t CRASHED_SHOW_MS = 1000;
@@ -171,8 +171,9 @@ Status currentStatus()
     pairingFailed = false;
   if (updateFailedTimer.heldFor(updateFailed, UPDATE_FAILED_SHOW_MS))
     updateFailed = false;
+  bool ip = wifi && hasIpAddress();
   bool noWiFi = noWiFiTimer.heldFor(paired && !wifi, NETWORK_GRACE_MS);
-  bool noIp = noIpTimer.heldFor(paired && wifi && !hasIpAddress(), NETWORK_GRACE_MS);
+  bool noIp = noIpTimer.heldFor(paired && wifi && !ip, NETWORK_GRACE_MS);
 
   if (!started)
     return Status::MatterFailed;
@@ -188,6 +189,8 @@ Status currentStatus()
     return Status::NoWiFi;
   if (noIp)
     return Status::NoIpAddress;
+  if (!ip)
+    return Status::Connecting;
   if (updateFailed)
     return Status::UpdateFailed;
   return Status::Normal;
