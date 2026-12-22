@@ -18,6 +18,9 @@ switch and dim it. It can drive three kinds of light, chosen when you build:
 The light remembers its last state in flash and restores it after a power cut.
 On first boot it is on, at half brightness for RGB (white) and PWM.
 
+A new pairing resets the light: off, white (RGB) and at half brightness (RGB and
+PWM). Sharing a paired light with another controller doesn't.
+
 ## Requirements
 
 - [PlatformIO](https://platformio.org/), either the CLI or the VS Code extension
@@ -50,6 +53,10 @@ change `LIGHT_LED_PIN` in the `[pwm]` or `[onoff]` section.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
+Each environment also sets the board's status LED (see
+[Status LED](#status-led)): `STATUS_LED_PIN`, and `STATUS_LED_RGB_ORDER` if its
+color order isn't GRB.
+
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
@@ -58,7 +65,7 @@ is about 1.9 MB (92% of a partition).
 ## Pairing with Matter
 
 When the light isn't paired, it logs a manual pairing code and a link to a QR
-code, and repeats them every minute:
+code, and repeats them every 10 seconds:
 
 ```
 Matter: not paired. Manual pairing code: 34970112332
@@ -88,6 +95,21 @@ board. That's fine for development, but a product needs its own codes.
 - **Click:** toggle the light on or off.
 - **Hold 5 seconds:** remove the light from all controllers. It restarts and
   can be paired again.
+
+### Sleep mode
+
+A board that isn't paired goes to deep sleep after 30 seconds, with the light
+and the status LED off. Press the BOOT button to wake it up: it restarts and
+can be paired again. It stays awake while a phone is connected or pairing.
+
+A paired board sleeps only without WiFi. When the status LED has blinked red
+for 30 seconds, the board sleeps for 2 minutes, then wakes up and tries again,
+until WiFi is back. The BOOT button wakes it up sooner. The light is off during
+sleep. After a timed wakeup it stays off until WiFi is back or you click the
+button, so it doesn't go on and off during an outage.
+
+USB is off during deep sleep, so the serial port disappears. Press BOOT before
+uploading or opening the monitor.
 
 ### Identify
 
@@ -133,6 +155,31 @@ that the Arduino core uses for the WS2812 LED.
 
 If the upload can't find the board, hold the BOOT button while you plug it in
 to put it in download mode.
+
+## Status LED
+
+An RGB (WS2812) LED shows what the device is doing. It is off when everything
+works.
+
+| LED                         | Meaning                                                               |
+| --------------------------- | --------------------------------------------------------------------- |
+| Off                         | Running normally, or in sleep mode                                    |
+| Blue, blinking              | Not paired; waiting for pairing                                       |
+| Blue, blinking fast         | Pairing in progress                                                   |
+| Red, blinking fast (5 s)    | Pairing failed                                                        |
+| Green, blinking fast        | Paired, connecting to the network                                     |
+| Red, blinking               | Paired, but no WiFi connection for 15 s                               |
+| Red, steady                 | Matter didn't start                                                   |
+| Yellow, blinking            | On WiFi, but no IPv4 address for 15 s                                 |
+| Purple, steady              | Installing an update                                                  |
+| Purple, blinking (1 min)    | The update failed                                                     |
+| White, steady (1 s)         | Restarted after a crash, watchdog reset or power dip                  |
+
+The status LED may be the same LED as the light, as in
+`matter_light_controller`. A status then covers the light, and the light comes
+back when the status clears. The light still follows its controllers meanwhile,
+but you can't see it, so without WiFi the LED blinks red instead of lighting
+up.
 
 ## Updating over WiFi (OTA)
 
@@ -187,6 +234,12 @@ in.
 - `partitions.csv`: the flash layout, with two app partitions for OTA
 - `include/ReleaseUpdate.h`, `src/ReleaseUpdate.cpp`: updates pulled from
   GitHub releases, and confirming new firmware
+- `include/StatusLed.h`, `src/StatusLed.cpp`: the status LED's colors and
+  blinking; `src/main.cpp` decides which status to show
+- `include/DeepSleep.h`, `src/DeepSleep.cpp`: deep sleep, with wakeup on the
+  BOOT button or after a set time
+- `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
+  held, such as WiFi being down
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
   versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git
@@ -195,7 +248,8 @@ in.
 
 The drivers derive from `LightDriver`, which holds what they share: the pin,
 the state saved in flash, switching the light on, off or toggling it through
-Matter, restoring it at startup, and the Identify blink. Each driver adds its
+Matter, restoring it at startup, resetting it on a new pairing, and the
+Identify blink. Each driver adds its
 Matter light type and how it drives the hardware. `main.cpp` creates the driver the env selects and then uses it only
 through `LightDriver`.
 

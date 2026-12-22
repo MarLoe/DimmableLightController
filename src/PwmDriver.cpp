@@ -10,7 +10,7 @@ constexpr uint32_t PWM_FREQ_HZ = 5000;
 constexpr uint8_t PWM_RESOLUTION_BITS = 10;
 constexpr uint32_t PWM_MAX = (1u << PWM_RESOLUTION_BITS) - 1;
 
-// First boot: half brightness.
+// First boot and new pairing: half brightness.
 constexpr uint8_t DEFAULT_BRIGHTNESS = 128;
 
 void PwmDriver::beginLight(bool on)
@@ -24,6 +24,8 @@ void PwmDriver::beginLight(bool on)
   _light.onChange([this](bool on, uint8_t brightness)
                   { return onChange(on, brightness); });
 }
+
+void PwmDriver::resetLight() { _light.setBrightness(DEFAULT_BRIGHTNESS); }
 
 void PwmDriver::showIdentify(bool on) { ledcWrite(_pin, on ? PWM_MAX : 0); }
 

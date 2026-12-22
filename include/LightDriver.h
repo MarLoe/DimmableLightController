@@ -30,9 +30,16 @@ public:
   // Applies the Matter state to the light. Call after Matter.begin().
   void update();
 
+  // Turns the light's output off, without changing the Matter or saved state.
+  void blank() { showIdentify(false); }
+
   // Changes the light through Matter, so controllers see the change too.
   void toggle() { setOn(!isOn()); }
   void turnOff() { setOn(false); }
+
+  // Turns the light off and sets its other values (color, brightness) back to
+  // their first-boot defaults. Call after Matter.begin().
+  void reset();
 
   // The Matter endpoint.
   MatterEndPoint &endpoint() { return _endpoint; }
@@ -49,6 +56,10 @@ protected:
   // Sets up the hardware and the Matter endpoint. `on` is the saved on/off
   // state; a driver reads its other saved values from _prefs.
   virtual void beginLight(bool on) = 0;
+
+  // Sets the driver's extra values back to their defaults through Matter;
+  // reset() has already turned the light off.
+  virtual void resetLight() = 0;
 
   // Identify blink: showIdentify() turns the blink on or off; restore() puts
   // the light back to the state Matter holds.

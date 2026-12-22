@@ -18,6 +18,7 @@ protected:
   void restore() override { write(_light.getOnOff(), _light.getBrightness()); }
 
   void beginLight(bool on) override;
+  void resetLight() override;
 
 private:
   MatterDimmableLight _light;

@@ -18,6 +18,7 @@ protected:
   void restore() override { write(_light.getOnOff()); }
 
   void beginLight(bool on) override;
+  void resetLight() override {} // only has on/off, which reset() handles
 
 private:
   MatterOnOffLight _light;

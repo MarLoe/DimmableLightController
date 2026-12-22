@@ -19,6 +19,7 @@ protected:
   void restore() override { write(_light.getOnOff(), _light.getColorHSV()); }
 
   void beginLight(bool on) override;
+  void resetLight() override;
 
 private:
   MatterColorLight _light;
