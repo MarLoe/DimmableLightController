@@ -2,6 +2,7 @@
 #include <Matter.h>
 #include <esp_netif.h>
 
+#include "HoldTimer.h"
 #include "ReleaseUpdate.h"
 #include "StatusLed.h"
 
@@ -134,30 +135,6 @@ bool hasIpAddress()
   esp_netif_ip_info_t info;
   return netif && esp_netif_get_ip_info(netif, &info) == ESP_OK && info.ip.addr != 0;
 }
-
-// Measures how long a condition has been true without a break.
-class HoldTimer
-{
-public:
-  bool heldFor(bool condition, uint32_t ms)
-  {
-    if (!condition)
-    {
-      _running = false;
-      return false;
-    }
-    if (!_running)
-    {
-      _running = true;
-      _startMs = millis();
-    }
-    return millis() - _startMs >= ms;
-  }
-
-private:
-  bool _running = false;
-  uint32_t _startMs = 0;
-};
 
 // The status to show now, most important first.
 Status currentStatus()

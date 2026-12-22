@@ -218,6 +218,8 @@ in.
   GitHub releases, and confirming new firmware
 - `include/StatusLed.h`, `src/StatusLed.cpp`: the status LED's colors and
   blinking; `src/main.cpp` decides which status to show
+- `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
+  held, such as WiFi being down
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
   versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git
