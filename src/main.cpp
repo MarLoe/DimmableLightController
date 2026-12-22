@@ -1,7 +1,9 @@
 #include <Arduino.h>
 #include <Matter.h>
+#include <esp_netif.h>
 
 #include "ReleaseUpdate.h"
+#include "StatusLed.h"
 
 // DimmableLight as a Matter accessory over WiFi. Pair it in Apple Home (or any
 // Matter controller) with the QR code or manual pairing code from the log; the
@@ -13,6 +15,9 @@
 //   LIGHT_DRIVER_PWM    PwmDriver: PWM (LEDC) on a GPIO, a Matter dimmable light
 //   LIGHT_DRIVER_ONOFF  OnOffDriver: a GPIO switched on or off, a Matter on/off light
 // LIGHT_LED_PIN sets the pin for every driver.
+//
+// STATUS_LED_PIN sets the pin of the RGB status LED (StatusLed.h), per board. It
+// may be the light's own LED: a status then covers the light until it clears.
 //
 // BOOT button: click toggles the light, hold 5 s to remove it from all
 // controllers (decommission) so it can be paired again.
@@ -30,6 +35,10 @@ static const char *VENDOR_NAME = "ML-Consulting";
 
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
+#endif
+
+#ifndef STATUS_LED_PIN
+#error "Set STATUS_LED_PIN to the board's RGB status LED (RGB_BUILTIN for the onboard LED)"
 #endif
 
 #if defined(LIGHT_DRIVER_RGB)
@@ -51,6 +60,161 @@ constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 static LightDriver &light = driver;
 static MatterButton button;
 static ReleaseUpdate release;
+static StatusLed statusLed(STATUS_LED_PIN);
+
+// How long WiFi or the IP address may be missing before it counts as an error;
+// connecting at startup takes a few seconds.
+constexpr uint32_t NETWORK_GRACE_MS = 15000;
+// The pairing window closes briefly while pairing starts and ends.
+constexpr uint32_t PAIRING_CLOSED_GRACE_MS = 5000;
+// Events that are over once they happen are shown this long.
+constexpr uint32_t CRASHED_SHOW_MS = 10000;
+constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
+constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
+
+// Set by onMatterEvent() in the Matter task, read by loop().
+static volatile bool pairingActive = false;
+static volatile bool pairingFailed = false;
+
+static bool updateFailed = false;
+
+void onMatterEvent(matterEvent_t event, const chip::DeviceLayer::ChipDeviceEvent *)
+{
+  switch (event)
+  {
+  case MATTER_COMMISSIONING_SESSION_STARTED:
+    pairingActive = true;
+    break;
+  case MATTER_FAIL_SAFE_TIMER_EXPIRED: // pairing wasn't completed in time
+    pairingFailed = true;
+    pairingActive = false;
+    break;
+  case MATTER_COMMISSIONING_SESSION_STOPPED:
+  case MATTER_COMMISSIONING_COMPLETE:
+    pairingActive = false;
+    break;
+  default:
+    break;
+  }
+}
+
+void onUpdateEvent(ReleaseUpdate::Event event)
+{
+  if (event == ReleaseUpdate::Event::Installing)
+  {
+    statusLed.show(Status::Installing); // steady, as loop() is blocked now
+  }
+  else
+  {
+    updateFailed = true;
+  }
+}
+
+// True if the last restart wasn't a normal one.
+bool restartedAfterCrash()
+{
+  switch (esp_reset_reason())
+  {
+  case ESP_RST_PANIC:
+  case ESP_RST_INT_WDT:
+  case ESP_RST_TASK_WDT:
+  case ESP_RST_WDT:
+  case ESP_RST_BROWNOUT:
+  case ESP_RST_PWR_GLITCH:
+  case ESP_RST_CPU_LOCKUP:
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool hasIpAddress()
+{
+  esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  esp_netif_ip_info_t info;
+  return netif && esp_netif_get_ip_info(netif, &info) == ESP_OK && info.ip.addr != 0;
+}
+
+// Measures how long a condition has been true without a break.
+class HoldTimer
+{
+public:
+  bool heldFor(bool condition, uint32_t ms)
+  {
+    if (!condition)
+    {
+      _running = false;
+      return false;
+    }
+    if (!_running)
+    {
+      _running = true;
+      _startMs = millis();
+    }
+    return millis() - _startMs >= ms;
+  }
+
+private:
+  bool _running = false;
+  uint32_t _startMs = 0;
+};
+
+// The status to show now, most important first.
+Status currentStatus()
+{
+  static bool crashed = restartedAfterCrash();
+  static HoldTimer crashedTimer, pairingFailedTimer, updateFailedTimer;
+  static HoldTimer noWiFiTimer, noIpTimer, pairingClosedTimer;
+
+  bool started = esp_matter::is_started();
+  bool paired = started && Matter.isDeviceCommissioned();
+  bool wifi = started && Matter.isWiFiConnected();
+
+  // Every timer runs on each call, so none depends on what is shown.
+  if (crashedTimer.heldFor(crashed, CRASHED_SHOW_MS))
+    crashed = false;
+  if (pairingFailedTimer.heldFor(pairingFailed, PAIRING_FAILED_SHOW_MS))
+    pairingFailed = false;
+  if (updateFailedTimer.heldFor(updateFailed, UPDATE_FAILED_SHOW_MS))
+    updateFailed = false;
+  bool noWiFi = noWiFiTimer.heldFor(paired && !wifi, NETWORK_GRACE_MS);
+  bool noIp = noIpTimer.heldFor(paired && wifi && !hasIpAddress(), NETWORK_GRACE_MS);
+  bool pairingClosed = pairingClosedTimer.heldFor(
+      started && !paired && !pairingActive &&
+          !chip::Server::GetInstance().GetCommissioningWindowManager().IsCommissioningWindowOpen(),
+      PAIRING_CLOSED_GRACE_MS);
+
+  if (!started)
+    return Status::MatterFailed;
+  if (crashed)
+    return Status::Crashed;
+  if (pairingFailed)
+    return Status::PairingFailed;
+  if (pairingActive && !(paired && wifi)) // not while sharing with another controller
+    return Status::Pairing;
+  if (pairingClosed)
+    return Status::PairingClosed;
+  if (!paired)
+    return Status::Unpaired;
+  if (noWiFi)
+    return Status::NoWiFi;
+  if (noIp)
+    return Status::NoIpAddress;
+  if (updateFailed)
+    return Status::UpdateFailed;
+  return Status::Normal;
+}
+
+void statusLoop()
+{
+  bool wasNormal = statusLed.status() == Status::Normal;
+  statusLed.show(currentStatus());
+  statusLed.loop();
+  if (!wasNormal && statusLed.status() == Status::Normal && statusLed.pin() == light.pin())
+  {
+    light.update(); // the LED is the light's again
+  }
+}
 
 // Logs Matter state changes. While not paired, repeats the pairing codes
 // every PAIRING_INFO_INTERVAL_MS so they show up even if the serial monitor
@@ -75,6 +239,13 @@ void matterStatusLoop()
     // controller's app). Restart so the device opens for pairing again.
     ESP_LOGW(TAG, "Matter: removed from all controllers, restarting");
     delay(500);
+    // A failed first pairing ends up here too; show it before restarting.
+    statusLed.show(pairingFailed ? Status::PairingFailed : Status::Unpaired);
+    for (uint32_t startMs = millis(); pairingFailed && millis() - startMs < PAIRING_FAILED_SHOW_MS;)
+    {
+      statusLed.loop();
+      delay(10);
+    }
     ESP.restart();
   }
 
@@ -129,7 +300,10 @@ void setup()
   ESP_LOGI(TAG, "DimmableLight %s started (%s driver, pin %u)", FIRMWARE_VERSION, light.name(), light.pin());
 
   button.begin(BUTTON_PIN);
+  statusLed.begin();
   light.begin();
+  release.onEvent(onUpdateEvent);
+  Matter.onEvent(onMatterEvent);
 
   // Identity; must be set before Matter.begin().
   Matter.setVendorName(VENDOR_NAME);
@@ -148,4 +322,5 @@ void loop()
   light.loop(); // Identify blink
   release.loop();
   buttonLoop();
+  statusLoop(); // last, so it has the final say on a shared LED
 }
