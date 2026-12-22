@@ -187,6 +187,8 @@ in.
 - `partitions.csv`: the flash layout, with two app partitions for OTA
 - `include/ReleaseUpdate.h`, `src/ReleaseUpdate.cpp`: updates pulled from
   GitHub releases, and confirming new firmware
+- `include/Version.h`, `src/Version.cpp`: parses and compares release
+  versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git
 - `.github/workflows/release.yml`: builds and publishes a release for a tag
 - `lib/`, `test/`: PlatformIO's standard folders, empty for now

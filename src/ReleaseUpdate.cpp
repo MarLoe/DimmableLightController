@@ -6,6 +6,8 @@
 #include <NetworkClientSecure.h>
 #include <esp_ota_ops.h>
 
+#include "Version.h"
+
 static const char *TAG = "release";
 
 #ifndef FIRMWARE_VERSION
@@ -25,46 +27,6 @@ constexpr uint32_t CHECK_INTERVAL_MS = 24UL * 60 * 60 * 1000;
 // Tells the Arduino core not to mark new firmware as good at startup;
 // confirmFirmware() does that once WiFi is up.
 bool verifyRollbackLater() { return true; }
-
-// A release version: "vMAJOR.MINOR.PATCH" and nothing else.
-struct Version
-{
-  int major, minor, patch;
-};
-
-// Parses a run of digits; false if there is none.
-static bool parseNumber(const char *&p, int &value)
-{
-  if (!isdigit((unsigned char)*p))
-  {
-    return false;
-  }
-  value = 0;
-  while (isdigit((unsigned char)*p))
-  {
-    value = value * 10 + (*p++ - '0');
-  }
-  return true;
-}
-
-// Hand-written instead of sscanf, which would add ~16 KB of firmware.
-static bool parseVersion(const String &text, Version &version)
-{
-  const char *p = text.c_str();
-  return *p++ == 'v' &&
-         parseNumber(p, version.major) && *p++ == '.' &&
-         parseNumber(p, version.minor) && *p++ == '.' &&
-         parseNumber(p, version.patch) && *p == '\0';
-}
-
-static bool isNewer(const Version &a, const Version &b)
-{
-  if (a.major != b.major)
-    return a.major > b.major;
-  if (a.minor != b.minor)
-    return a.minor > b.minor;
-  return a.patch > b.patch;
-}
 
 void ReleaseUpdate::loop()
 {
@@ -104,7 +66,7 @@ void ReleaseUpdate::confirmFirmware()
 void ReleaseUpdate::check()
 {
   Version current;
-  if (!parseVersion(FIRMWARE_VERSION, current))
+  if (!current.parse(FIRMWARE_VERSION))
   {
     ESP_LOGI(TAG, "Firmware %s isn't a release build; not checking for updates", FIRMWARE_VERSION);
     _nextCheckMs = millis() + CHECK_INTERVAL_MS; // keeps it quiet
@@ -138,12 +100,12 @@ void ReleaseUpdate::check()
   }
 
   Version latest;
-  if (!parseVersion(latestText, latest))
+  if (!latest.parse(latestText.c_str()))
   {
     ESP_LOGE(TAG, "Update check failed: latest version is \"%s\"", latestText.c_str());
     return;
   }
-  if (!isNewer(latest, current))
+  if (!latest.isNewerThan(current))
   {
     ESP_LOGI(TAG, "Firmware %s is up to date (latest %s)", FIRMWARE_VERSION, latestText.c_str());
     return;
