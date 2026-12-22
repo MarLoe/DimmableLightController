@@ -54,7 +54,7 @@ constexpr uint32_t NO_WIFI_SLEEP_MS = 2 * 60 * 1000;
 // connecting at startup takes a few seconds.
 constexpr uint32_t NETWORK_GRACE_MS = 15000;
 // Events that are over once they happen are shown this long.
-constexpr uint32_t CRASHED_SHOW_MS = 10000;
+constexpr uint32_t CRASHED_SHOW_MS = 1000;
 constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
 constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
 

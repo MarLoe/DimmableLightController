@@ -14,7 +14,7 @@ enum class Status
   NoIpAddress,   // yellow, blinking: on WiFi, but no IPv4 address
   Installing,    // purple, steady: installing an update
   UpdateFailed,  // purple, blinking
-  Crashed,       // white, blinking fast: restarted after a crash or power dip
+  Crashed,       // white, steady: restarted after a crash or power dip
 };
 
 // A WS2812 RGB LED that shows the device's status.

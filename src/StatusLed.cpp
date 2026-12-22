@@ -39,7 +39,7 @@ static Pattern patternOf(Status status)
   case Status::UpdateFailed:
     return {"update failed", 40, 0, 64, 500, 500};
   case Status::Crashed:
-    return {"restarted after a crash or power dip", 40, 40, 40, 100, 100};
+    return {"restarted after a crash or power dip", 40, 40, 40, 1000, 0};
   case Status::Normal:
     break;
   }

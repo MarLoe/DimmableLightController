@@ -169,7 +169,7 @@ works.
 | Yellow, blinking            | On WiFi, but no IPv4 address for 15 s                                 |
 | Purple, steady              | Installing an update                                                  |
 | Purple, blinking (1 min)    | The update failed                                                     |
-| White, blinking fast (10 s) | Restarted after a crash, watchdog reset or power dip                  |
+| White, steady (1 s)         | Restarted after a crash, watchdog reset or power dip                  |
 
 The status LED may be the same LED as the light, as in
 `matter_light_controller`. A status then covers the light, and the light comes
