@@ -60,7 +60,11 @@ color order isn't GRB.
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
-is about 1.9 MB (92% of a partition).
+file is about 2.0 million bytes (98% of a partition, about 31 KB free).
+
+Every build prints how much of the partition the firmware file takes, and fails
+if it doesn't fit. PlatformIO's own "Flash" percentage is lower, because it
+leaves out about 113 KB of C++ exception data.
 
 ## Pairing with Matter
 
@@ -243,6 +247,8 @@ in.
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
   versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git
+- `scripts/check_firmware_size.py`: fails the build if the firmware file is too
+  big for its partition
 - `.github/workflows/release.yml`: builds and publishes a release for a tag
 - `lib/`, `test/`: PlatformIO's standard folders, empty for now
 
