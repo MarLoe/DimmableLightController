@@ -30,6 +30,9 @@ public:
   // Applies the Matter state to the light. Call after Matter.begin().
   void update();
 
+  // Turns the light's output off, without changing the Matter or saved state.
+  void blank() { showIdentify(false); }
+
   // Changes the light through Matter, so controllers see the change too.
   void toggle() { setOn(!isOn()); }
   void turnOff() { setOn(false); }

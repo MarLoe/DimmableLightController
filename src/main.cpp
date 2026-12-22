@@ -2,6 +2,7 @@
 #include <Matter.h>
 #include <esp_netif.h>
 
+#include "DeepSleep.h"
 #include "HoldTimer.h"
 #include "ReleaseUpdate.h"
 #include "StatusLed.h"
@@ -23,6 +24,9 @@
 // BOOT button: click toggles the light, hold 5 s to remove it from all
 // controllers (decommission) so it can be paired again.
 //
+// While not paired, the board goes to deep sleep after SLEEP_DELAY_MS. The BOOT
+// button wakes it up, ready for pairing again.
+//
 // Firmware updates over WiFi are pulled from GitHub releases (ReleaseUpdate.h).
 
 static const char *TAG = "main";
@@ -37,13 +41,14 @@ static const char *VENDOR_NAME = "ML-Consulting";
 constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 
 // How often the pairing codes are logged while not paired.
-constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 60000;
+constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 10000;
+
+// How long the board stays awake while not paired and not being paired.
+constexpr uint32_t SLEEP_DELAY_MS = 30000;
 
 // How long WiFi or the IP address may be missing before it counts as an error;
 // connecting at startup takes a few seconds.
 constexpr uint32_t NETWORK_GRACE_MS = 15000;
-// The pairing window closes briefly while pairing starts and ends.
-constexpr uint32_t PAIRING_CLOSED_GRACE_MS = 5000;
 // Events that are over once they happen are shown this long.
 constexpr uint32_t CRASHED_SHOW_MS = 10000;
 constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
@@ -75,6 +80,7 @@ static LightDriver &light = driver;
 static MatterButton button;
 static ReleaseUpdate release;
 static StatusLed statusLed(STATUS_LED_PIN);
+static DeepSleep deepSleep(BUTTON_PIN);
 
 // Set by onMatterEvent() in the Matter task, read by loop().
 static volatile bool pairingActive = false;
@@ -144,7 +150,7 @@ Status currentStatus()
 {
   static bool crashed = restartedAfterCrash();
   static HoldTimer crashedTimer, pairingFailedTimer, updateFailedTimer;
-  static HoldTimer noWiFiTimer, noIpTimer, pairingClosedTimer;
+  static HoldTimer noWiFiTimer, noIpTimer;
 
   bool started = esp_matter::is_started();
   bool paired = started && Matter.isDeviceCommissioned();
@@ -159,10 +165,6 @@ Status currentStatus()
     updateFailed = false;
   bool noWiFi = noWiFiTimer.heldFor(paired && !wifi, NETWORK_GRACE_MS);
   bool noIp = noIpTimer.heldFor(paired && wifi && !hasIpAddress(), NETWORK_GRACE_MS);
-  bool pairingClosed = pairingClosedTimer.heldFor(
-      started && !paired && !pairingActive &&
-          !chip::Server::GetInstance().GetCommissioningWindowManager().IsCommissioningWindowOpen(),
-      PAIRING_CLOSED_GRACE_MS);
 
   if (!started)
     return Status::MatterFailed;
@@ -172,8 +174,6 @@ Status currentStatus()
     return Status::PairingFailed;
   if (pairingActive && !(paired && wifi)) // not while sharing with another controller
     return Status::Pairing;
-  if (pairingClosed)
-    return Status::PairingClosed;
   if (!paired)
     return Status::Unpaired;
   if (noWiFi)
@@ -193,6 +193,27 @@ void statusLoop()
   if (!wasNormal && statusLed.status() == Status::Normal && statusLed.pin() == light.pin())
   {
     light.update(); // the LED is the light's again
+  }
+}
+
+// Goes to deep sleep when the board has been unpaired and idle for
+// SLEEP_DELAY_MS. A phone that connects or pairs, and pressing the button,
+// restart the wait.
+void sleepLoop()
+{
+  static HoldTimer idleTimer;
+
+  bool idle = esp_matter::is_started() && !Matter.isDeviceCommissioned() &&
+              !pairingActive && !pairingFailed &&
+              chip::DeviceLayer::ConnectivityMgr().NumBLEConnections() == 0 &&
+              !chip::Server::GetInstance().GetFailSafeContext().IsFailSafeArmed() &&
+              !deepSleep.isButtonPressed();
+  if (idleTimer.heldFor(idle, SLEEP_DELAY_MS))
+  {
+    ESP_LOGW(TAG, "Not paired for %u s", SLEEP_DELAY_MS / 1000);
+    light.blank();
+    statusLed.off();
+    deepSleep.enter();
   }
 }
 
@@ -276,6 +297,10 @@ void setup()
   Serial.begin(115200); // ESP_LOGx output goes to this port
   delay(1000);          // give USB CDC a moment so the first lines aren't lost
   ESP_LOGI(TAG, "DimmableLight %s started (%s driver, pin %u)", FIRMWARE_VERSION, light.name(), light.pin());
+  if (deepSleep.wokeByButton())
+  {
+    ESP_LOGI(TAG, "Woken up by the button");
+  }
 
   button.begin(BUTTON_PIN);
   statusLed.begin();
@@ -301,4 +326,5 @@ void loop()
   release.loop();
   buttonLoop();
   statusLoop(); // last, so it has the final say on a shared LED
+  sleepLoop();
 }

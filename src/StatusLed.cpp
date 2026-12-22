@@ -26,8 +26,6 @@ static Pattern patternOf(Status status)
     return {"waiting for pairing", 0, 0, 64, 500, 500};
   case Status::Pairing:
     return {"pairing", 0, 0, 64, 100, 100};
-  case Status::PairingClosed:
-    return {"pairing timed out, restart to pair", 0, 0, 64, 100, 2900};
   case Status::PairingFailed:
     return {"pairing failed", 64, 0, 0, 100, 100};
   case Status::NoWiFi:

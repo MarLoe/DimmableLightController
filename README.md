@@ -62,7 +62,7 @@ is about 1.9 MB (92% of a partition).
 ## Pairing with Matter
 
 When the light isn't paired, it logs a manual pairing code and a link to a QR
-code, and repeats them every minute:
+code, and repeats them every 10 seconds:
 
 ```
 Matter: not paired. Manual pairing code: 34970112332
@@ -92,6 +92,16 @@ board. That's fine for development, but a product needs its own codes.
 - **Click:** toggle the light on or off.
 - **Hold 5 seconds:** remove the light from all controllers. It restarts and
   can be paired again.
+
+### Sleep mode
+
+A board that isn't paired goes to deep sleep after 30 seconds, with the light
+and the status LED off. Press the BOOT button to wake it up: it restarts and
+can be paired again. It stays awake while a phone is connected or pairing, and
+a paired board never sleeps.
+
+USB is off during deep sleep, so the serial port disappears. Press BOOT before
+uploading or opening the monitor.
 
 ### Identify
 
@@ -145,10 +155,9 @@ works.
 
 | LED                         | Meaning                                                               |
 | --------------------------- | --------------------------------------------------------------------- |
-| Off                         | Running normally                                                      |
+| Off                         | Running normally, or in sleep mode                                    |
 | Blue, blinking              | Not paired; waiting for pairing                                       |
 | Blue, blinking fast         | Pairing in progress                                                   |
-| Blue, short flash every 3 s | Not paired, and pairing has timed out; restart the board to try again |
 | Red, blinking fast (5 s)    | Pairing failed                                                        |
 | Red, blinking               | Paired, but no WiFi connection for 15 s                               |
 | Red, steady                 | Matter didn't start                                                   |
@@ -218,6 +227,8 @@ in.
   GitHub releases, and confirming new firmware
 - `include/StatusLed.h`, `src/StatusLed.cpp`: the status LED's colors and
   blinking; `src/main.cpp` decides which status to show
+- `include/DeepSleep.h`, `src/DeepSleep.cpp`: deep sleep, with wakeup on the
+  BOOT button
 - `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
   held, such as WiFi being down
 - `include/Version.h`, `src/Version.cpp`: parses and compares release

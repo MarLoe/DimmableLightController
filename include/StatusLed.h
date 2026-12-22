@@ -8,7 +8,6 @@ enum class Status
   Normal,        // off
   Unpaired,      // blue, blinking: waiting for pairing
   Pairing,       // blue, blinking fast: pairing in progress
-  PairingClosed, // blue, short flash: not paired, and pairing has timed out
   PairingFailed, // red, blinking fast
   NoWiFi,        // red, blinking: can't connect to WiFi
   MatterFailed,  // red, steady: Matter didn't start
@@ -27,8 +26,11 @@ public:
   uint8_t pin() const { return _pin; }
   Status status() const { return _status; }
 
-  // Turns the LED off.
-  void begin() { write(false); }
+  // Sets up the LED, turned off.
+  void begin() { off(); }
+
+  // Turns the LED off. A status other than Normal turns it on again in loop().
+  void off() { write(false); }
 
   // Changes the status, and the LED with it.
   void show(Status status);
