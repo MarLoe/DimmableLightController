@@ -24,8 +24,9 @@
 // BOOT button: click toggles the light, hold 5 s to remove it from all
 // controllers (decommission) so it can be paired again.
 //
-// While not paired, the board goes to deep sleep after SLEEP_DELAY_MS. The BOOT
-// button wakes it up, ready for pairing again.
+// While not paired, the board goes to deep sleep after UNPAIRED_SLEEP_DELAY_MS.
+// Without WiFi, it sleeps for NO_WIFI_SLEEP_MS at a time and tries again in
+// between. The BOOT button always wakes it up.
 //
 // Firmware updates over WiFi are pulled from GitHub releases (ReleaseUpdate.h).
 
@@ -44,7 +45,10 @@ constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 10000;
 
 // How long the board stays awake while not paired and not being paired.
-constexpr uint32_t SLEEP_DELAY_MS = 30000;
+constexpr uint32_t UNPAIRED_SLEEP_DELAY_MS = 30000;
+// How long it stays awake while showing Status::NoWiFi, and then sleeps.
+constexpr uint32_t NO_WIFI_SLEEP_DELAY_MS = 30000;
+constexpr uint32_t NO_WIFI_SLEEP_MS = 2 * 60 * 1000;
 
 // How long WiFi or the IP address may be missing before it counts as an error;
 // connecting at startup takes a few seconds.
@@ -87,6 +91,10 @@ static volatile bool pairingActive = false;
 static volatile bool pairingFailed = false;
 
 static bool updateFailed = false;
+
+// After a timed wakeup the light stays off until WiFi is back or the button is
+// clicked. Otherwise it would go on and off all through a WiFi outage.
+static bool lightHeldOff = false;
 
 void onMatterEvent(matterEvent_t event, const chip::DeviceLayer::ChipDeviceEvent *)
 {
@@ -194,26 +202,35 @@ void statusLoop()
   {
     light.update(); // the LED is the light's again
   }
+  if (lightHeldOff && Matter.isWiFiConnected())
+  {
+    lightHeldOff = false;
+    light.update();
+  }
 }
 
-// Goes to deep sleep when the board has been unpaired and idle for
-// SLEEP_DELAY_MS. A phone that connects or pairs, and pressing the button,
+// Goes to deep sleep when the board has been unpaired and idle, or without
+// WiFi, for a while. A phone that connects or pairs, and pressing the button,
 // restart the wait.
 void sleepLoop()
 {
-  static HoldTimer idleTimer;
+  static HoldTimer unpairedTimer, noWiFiTimer;
 
-  bool idle = esp_matter::is_started() && !Matter.isDeviceCommissioned() &&
+  bool unpaired = esp_matter::is_started() && !Matter.isDeviceCommissioned() &&
               !pairingActive && !pairingFailed &&
               chip::DeviceLayer::ConnectivityMgr().NumBLEConnections() == 0 &&
               !chip::Server::GetInstance().GetFailSafeContext().IsFailSafeArmed() &&
               !deepSleep.isButtonPressed();
-  if (idleTimer.heldFor(idle, SLEEP_DELAY_MS))
+  bool noWiFi = statusLed.status() == Status::NoWiFi && !deepSleep.isButtonPressed();
+
+  bool sleepUnpaired = unpairedTimer.heldFor(unpaired, UNPAIRED_SLEEP_DELAY_MS);
+  bool sleepNoWiFi = noWiFiTimer.heldFor(noWiFi, NO_WIFI_SLEEP_DELAY_MS);
+  if (sleepUnpaired || sleepNoWiFi)
   {
-    ESP_LOGW(TAG, "Not paired for %u s", SLEEP_DELAY_MS / 1000);
+    ESP_LOGW(TAG, "%s, going to sleep", sleepUnpaired ? "Not paired" : "No WiFi");
     light.blank();
     statusLed.off();
-    deepSleep.enter();
+    deepSleep.enter(sleepUnpaired ? 0 : NO_WIFI_SLEEP_MS);
   }
 }
 
@@ -281,6 +298,12 @@ void buttonLoop()
     if (event == MATTER_BUTTON_CLICK)
     {
       ESP_LOGI(TAG, "Button: toggle light");
+      if (lightHeldOff)
+      {
+        // The light is off whatever Matter says, so the click turns it on.
+        lightHeldOff = false;
+        light.turnOff();
+      }
       light.toggle();
     }
     else if (event == MATTER_BUTTON_LONG_HOLD)
@@ -301,6 +324,11 @@ void setup()
   {
     ESP_LOGI(TAG, "Woken up by the button");
   }
+  else if (deepSleep.wokeByTimer())
+  {
+    ESP_LOGI(TAG, "Woken up to try WiFi again");
+    lightHeldOff = true;
+  }
 
   button.begin(BUTTON_PIN);
   statusLed.begin();
@@ -316,7 +344,10 @@ void setup()
   // Last step, after all endpoints are set up. Matter starts WiFi itself:
   // with the network it got during pairing, or Bluetooth pairing if none.
   Matter.begin();
-  light.update(); // apply the restored state to the light
+  if (!lightHeldOff)
+  {
+    light.update(); // apply the restored state to the light
+  }
 }
 
 void loop()

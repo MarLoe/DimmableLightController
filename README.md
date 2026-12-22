@@ -97,8 +97,13 @@ board. That's fine for development, but a product needs its own codes.
 
 A board that isn't paired goes to deep sleep after 30 seconds, with the light
 and the status LED off. Press the BOOT button to wake it up: it restarts and
-can be paired again. It stays awake while a phone is connected or pairing, and
-a paired board never sleeps.
+can be paired again. It stays awake while a phone is connected or pairing.
+
+A paired board sleeps only without WiFi. When the status LED has blinked red
+for 30 seconds, the board sleeps for 2 minutes, then wakes up and tries again,
+until WiFi is back. The BOOT button wakes it up sooner. The light is off during
+sleep. After a timed wakeup it stays off until WiFi is back or you click the
+button, so it doesn't go on and off during an outage.
 
 USB is off during deep sleep, so the serial port disappears. Press BOOT before
 uploading or opening the monitor.
@@ -228,7 +233,7 @@ in.
 - `include/StatusLed.h`, `src/StatusLed.cpp`: the status LED's colors and
   blinking; `src/main.cpp` decides which status to show
 - `include/DeepSleep.h`, `src/DeepSleep.cpp`: deep sleep, with wakeup on the
-  BOOT button
+  BOOT button or after a set time
 - `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
   held, such as WiFi being down
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
