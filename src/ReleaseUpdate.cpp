@@ -115,6 +115,7 @@ void ReleaseUpdate::check()
   ESP_LOGW(TAG, "Updating %s -> %s from %s (free heap %u bytes)", FIRMWARE_VERSION, latestText.c_str(),
            url.c_str(), ESP.getFreeHeap());
 
+  notify(Event::Installing);
   httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpUpdate.onProgress([](int done, int total)
                         {
@@ -127,12 +128,21 @@ void ReleaseUpdate::check()
                           } });
   // Restarts into the new firmware when the download succeeds.
   t_httpUpdate_return result = httpUpdate.update(client, url, FIRMWARE_VERSION);
-  if (result == HTTP_UPDATE_FAILED)
+  if (result == HTTP_UPDATE_NO_UPDATES)
+  {
+    ESP_LOGE(TAG, "Update failed: the server says there is no update");
+  }
+  else
   {
     ESP_LOGE(TAG, "Update failed: %s", httpUpdate.getLastErrorString().c_str());
   }
-  else if (result == HTTP_UPDATE_NO_UPDATES)
+  notify(Event::Failed);
+}
+
+void ReleaseUpdate::notify(Event event)
+{
+  if (_onEvent)
   {
-    ESP_LOGI(TAG, "Server says no update");
+    _onEvent(event);
   }
 }
