@@ -268,6 +268,13 @@ void matterStatusLoop()
     ESP.restart();
   }
 
+  if (!first && !wasCommissioned && commissioned)
+  {
+    // Newly paired: don't keep the previous owner's settings. Sharing with
+    // another controller doesn't get here, as the light is paired already.
+    light.reset();
+  }
+
   if (!commissioned && (first || millis() - lastPairingInfoMs >= PAIRING_INFO_INTERVAL_MS))
   {
     lastPairingInfoMs = millis();

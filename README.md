@@ -18,6 +18,9 @@ switch and dim it. It can drive three kinds of light, chosen when you build:
 The light remembers its last state in flash and restores it after a power cut.
 On first boot it is on, at half brightness for RGB (white) and PWM.
 
+A new pairing resets the light: off, white (RGB) and at half brightness (RGB and
+PWM). Sharing a paired light with another controller doesn't.
+
 ## Requirements
 
 - [PlatformIO](https://platformio.org/), either the CLI or the VS Code extension
@@ -245,7 +248,8 @@ in.
 
 The drivers derive from `LightDriver`, which holds what they share: the pin,
 the state saved in flash, switching the light on, off or toggling it through
-Matter, restoring it at startup, and the Identify blink. Each driver adds its
+Matter, restoring it at startup, resetting it on a new pairing, and the
+Identify blink. Each driver adds its
 Matter light type and how it drives the hardware. `main.cpp` creates the driver the env selects and then uses it only
 through `LightDriver`.
 

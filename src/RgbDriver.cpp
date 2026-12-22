@@ -11,7 +11,7 @@ static const char *TAG = "rgb";
 
 static const char *PREF_HSV = "hsv";
 
-// First boot: white (no saturation) at half brightness.
+// First boot and new pairing: white (no saturation) at half brightness.
 constexpr espHsvColor_t DEFAULT_COLOR = {0, 0, 128};
 
 static uint32_t packHsv(espHsvColor_t hsv) { return (uint32_t)hsv.h << 16 | hsv.s << 8 | hsv.v; }
@@ -25,6 +25,8 @@ void RgbDriver::beginLight(bool on)
   _light.onChange([this](bool on, espHsvColor_t hsv)
                   { return onChange(on, hsv); });
 }
+
+void RgbDriver::resetLight() { _light.setColorHSV(DEFAULT_COLOR); }
 
 void RgbDriver::showIdentify(bool on)
 {

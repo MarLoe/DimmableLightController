@@ -21,6 +21,14 @@ void LightDriver::update()
   ESP_LOGI(TAG, "%s light restored, %s", name(), isOn() ? "on" : "off");
 }
 
+// Off first, so the new color or brightness doesn't show.
+void LightDriver::reset()
+{
+  turnOff();
+  resetLight();
+  ESP_LOGI(TAG, "%s light reset to its defaults, off", name());
+}
+
 bool LightDriver::isOn()
 {
   esp_matter_attr_val_t val = esp_matter_invalid(nullptr);
