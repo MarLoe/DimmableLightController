@@ -50,6 +50,10 @@ change `LIGHT_LED_PIN` in the `[pwm]` or `[onoff]` section.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
+Each environment also sets the board's status LED (see
+[Status LED](#status-led)): `STATUS_LED_PIN`, and `STATUS_LED_RGB_ORDER` if its
+color order isn't GRB.
+
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
@@ -133,6 +137,31 @@ that the Arduino core uses for the WS2812 LED.
 
 If the upload can't find the board, hold the BOOT button while you plug it in
 to put it in download mode.
+
+## Status LED
+
+An RGB (WS2812) LED shows what the device is doing. It is off when everything
+works.
+
+| LED                         | Meaning                                                               |
+| --------------------------- | --------------------------------------------------------------------- |
+| Off                         | Running normally                                                      |
+| Blue, blinking              | Not paired; waiting for pairing                                       |
+| Blue, blinking fast         | Pairing in progress                                                   |
+| Blue, short flash every 3 s | Not paired, and pairing has timed out; restart the board to try again |
+| Red, blinking fast (5 s)    | Pairing failed                                                        |
+| Red, blinking               | Paired, but no WiFi connection for 15 s                               |
+| Red, steady                 | Matter didn't start                                                   |
+| Yellow, blinking            | On WiFi, but no IPv4 address for 15 s                                 |
+| Purple, steady              | Installing an update                                                  |
+| Purple, blinking (1 min)    | The update failed                                                     |
+| White, blinking fast (10 s) | Restarted after a crash, watchdog reset or power dip                  |
+
+The status LED may be the same LED as the light, as in
+`matter_light_controller`. A status then covers the light, and the light comes
+back when the status clears. The light still follows its controllers meanwhile,
+but you can't see it, so without WiFi the LED blinks red instead of lighting
+up.
 
 ## Updating over WiFi (OTA)
 
