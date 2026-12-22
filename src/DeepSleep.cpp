@@ -13,7 +13,12 @@ bool DeepSleep::wokeByButton() const
   return esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
 }
 
-void DeepSleep::enter()
+bool DeepSleep::wokeByTimer() const
+{
+  return esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
+}
+
+void DeepSleep::enter(uint32_t maxMs)
 {
   gpio_num_t pin = (gpio_num_t)_buttonPin;
   // The normal pull-up is off during deep sleep; the RTC one stays on.
@@ -28,7 +33,15 @@ void DeepSleep::enter()
     esp_restart();
   }
 
-  ESP_LOGW(TAG, "Going to sleep; press the button to wake up");
+  if (maxMs != 0)
+  {
+    esp_sleep_enable_timer_wakeup((uint64_t)maxMs * 1000); // in microseconds
+    ESP_LOGW(TAG, "Going to sleep for %u s; press the button to wake up sooner", maxMs / 1000);
+  }
+  else
+  {
+    ESP_LOGW(TAG, "Going to sleep; press the button to wake up");
+  }
   delay(LOG_FLUSH_MS);
   esp_deep_sleep_start();
 }
