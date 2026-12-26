@@ -363,7 +363,7 @@ void setup()
 void loop()
 {
   matterStatusLoop();
-  light.loop(); // Identify blink
+  light.loop(); // fade, Identify blink
   release.loop();
   buttonLoop();
   statusLoop(); // last, so it has the final say on a shared LED

@@ -18,8 +18,24 @@ switch and dim it. It can drive three kinds of light, chosen when you build:
 The light remembers its last state in flash and restores it after a power cut.
 On first boot it is on, at half brightness for RGB (white) and PWM.
 
-A new pairing resets the light: off, white (RGB) and at half brightness (RGB and
-PWM). Sharing a paired light with another controller doesn't.
+A new pairing resets the light: off, white (RGB), and at half brightness with the
+default fade time (RGB and PWM). Sharing a paired light with another controller doesn't.
+
+### Fade time
+
+RGB and PWM lights fade when they are turned on or off, over 0.5 seconds by
+default (`DEFAULT_FADE_TIME` in `platformio.ini`, in tenths of a second).
+Only the light itself fades: controllers see the new state at once, and it is
+saved at once. Turning the light on or off again during a fade, from a controller
+or with BOOT, turns the fade around. On/off lights can't fade.
+
+The fade time is Matter's standard `OnOffTransitionTime` attribute, in tenths of
+a second; 0 turns fading off. A controller can change it, and the light saves
+it. Home Assistant shows it as "On/Off transition time" on the device page.
+Apple Home has no setting for it, but the light fades there too.
+
+Changing the brightness only uses the fade time if the controller doesn't send
+its own.
 
 ## Requirements
 
@@ -60,7 +76,7 @@ color order isn't GRB.
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
-file is about 2.0 million bytes (98% of a partition, about 31 KB free).
+file is about 2.0 million bytes (98% of a partition, about 29 KB free).
 
 Every build prints how much of the partition the firmware file takes, and fails
 if it doesn't fit. PlatformIO's own "Flash" percentage is lower, because it
@@ -254,7 +270,7 @@ in.
 
 The drivers derive from `LightDriver`, which holds what they share: the pin,
 the state saved in flash, switching the light on, off or toggling it through
-Matter, restoring it at startup, resetting it on a new pairing, and the
+Matter, fading, restoring it at startup, resetting it on a new pairing, and the
 Identify blink. Each driver adds its
 Matter light type and how it drives the hardware. `main.cpp` creates the driver the env selects and then uses it only
 through `LightDriver`.

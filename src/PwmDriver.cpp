@@ -27,22 +27,25 @@ void PwmDriver::beginLight(bool on)
 
 void PwmDriver::resetLight() { _light.setBrightness(DEFAULT_BRIGHTNESS); }
 
+void PwmDriver::saveLight()
+{
+  uint8_t brightness = _light.getBrightness();
+  _prefs.putUChar(PREF_BRIGHTNESS, brightness);
+  ESP_LOGI(TAG, "Brightness %u", brightness);
+}
+
 void PwmDriver::showIdentify(bool on) { ledcWrite(_pin, on ? PWM_MAX : 0); }
 
 // Matter brightness is 0-255.
-void PwmDriver::write(bool on, uint8_t brightness)
+void PwmDriver::write(uint16_t scale, uint8_t brightness)
 {
-  ledcWrite(_pin, on ? PWM_MAX * brightness / MatterDimmableLight::MAX_BRIGHTNESS : 0);
+  ledcWrite(_pin, PWM_MAX * brightness / MatterDimmableLight::MAX_BRIGHTNESS * scale / SCALE_ON);
 }
 
 // Called by Matter when a controller changes the light.
 bool PwmDriver::onChange(bool on, uint8_t brightness)
 {
-  write(on, brightness);
-  ESP_LOGI(TAG, "Light %s, brightness %u", on ? "on" : "off", brightness);
-
-  saveOn(on);
-  _prefs.putUChar(PREF_BRIGHTNESS, brightness);
+  write(changed(on), brightness);
   return true; // tells Matter the change was applied
 }
 

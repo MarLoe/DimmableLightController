@@ -15,10 +15,12 @@ public:
 protected:
   // Identify blink: on, or off.
   void showIdentify(bool on) override { write(on); }
-  void restore() override { write(_light.getOnOff()); }
+  void show(uint16_t scale) override { write(scale != 0); }
 
   void beginLight(bool on) override;
-  void resetLight() override {} // only has on/off, which reset() handles
+  // Only has on/off, which the base class handles.
+  void resetLight() override {}
+  void saveLight() override {}
 
 private:
   MatterOnOffLight _light;

@@ -2,8 +2,6 @@
 
 #include "OnOffDriver.h"
 
-static const char *TAG = "onoff";
-
 void OnOffDriver::beginLight(bool on)
 {
   pinMode(_pin, OUTPUT);
@@ -17,10 +15,7 @@ void OnOffDriver::beginLight(bool on)
 // Called by Matter when a controller changes the light.
 bool OnOffDriver::onChange(bool on)
 {
-  write(on);
-  ESP_LOGI(TAG, "Light %s", on ? "on" : "off");
-
-  saveOn(on);
+  show(changed(on));
   return true; // tells Matter the change was applied
 }
 

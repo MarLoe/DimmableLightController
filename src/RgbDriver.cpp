@@ -28,26 +28,30 @@ void RgbDriver::beginLight(bool on)
 
 void RgbDriver::resetLight() { _light.setColorHSV(DEFAULT_COLOR); }
 
+void RgbDriver::saveLight()
+{
+  espHsvColor_t hsv = _light.getColorHSV();
+  _prefs.putUInt(PREF_HSV, packHsv(hsv));
+  ESP_LOGI(TAG, "HSV (%u, %u, %u)", hsv.h, hsv.s, hsv.v);
+}
+
 void RgbDriver::showIdentify(bool on)
 {
   uint8_t level = on ? 255 : 0;
   rgbLedWriteOrdered(_pin, LIGHT_RGB_ORDER, level, level, level);
 }
 
-void RgbDriver::write(bool on, espHsvColor_t hsv)
+void RgbDriver::write(uint16_t scale, espHsvColor_t hsv)
 {
-  espRgbColor_t rgb = on ? espHsvColorToRgbColor(hsv) : espRgbColor_t{0, 0, 0};
-  rgbLedWriteOrdered(_pin, LIGHT_RGB_ORDER, rgb.r, rgb.g, rgb.b);
+  espRgbColor_t rgb = espHsvColorToRgbColor(hsv);
+  rgbLedWriteOrdered(_pin, LIGHT_RGB_ORDER, rgb.r * scale / SCALE_ON, rgb.g * scale / SCALE_ON,
+                     rgb.b * scale / SCALE_ON);
 }
 
 // Called by Matter when a controller changes the light.
 bool RgbDriver::onChange(bool on, espHsvColor_t hsv)
 {
-  write(on, hsv);
-  ESP_LOGI(TAG, "Light %s, HSV (%u, %u, %u)", on ? "on" : "off", hsv.h, hsv.s, hsv.v);
-
-  saveOn(on);
-  _prefs.putUInt(PREF_HSV, packHsv(hsv));
+  write(changed(on), hsv);
   return true; // tells Matter the change was applied
 }
 

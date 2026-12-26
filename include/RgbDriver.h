@@ -16,15 +16,16 @@ public:
 protected:
   // Identify blink: bright white, or off.
   void showIdentify(bool on) override;
-  void restore() override { write(_light.getOnOff(), _light.getColorHSV()); }
+  void show(uint16_t scale) override { write(scale, _light.getColorHSV()); }
 
   void beginLight(bool on) override;
   void resetLight() override;
+  void saveLight() override;
 
 private:
   MatterColorLight _light;
 
-  void write(bool on, espHsvColor_t hsv);
+  void write(uint16_t scale, espHsvColor_t hsv);
   bool onChange(bool on, espHsvColor_t hsv);
 };
 

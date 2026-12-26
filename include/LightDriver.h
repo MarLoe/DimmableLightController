@@ -24,7 +24,7 @@ public:
   // it. Call before Matter.begin().
   void begin();
 
-  // Runs the Identify blink. Call from loop().
+  // Runs the fade and the Identify blink.
   void loop();
 
   // Applies the Matter state to the light. Call after Matter.begin().
@@ -37,14 +37,16 @@ public:
   void toggle() { setOn(!isOn()); }
   void turnOff() { setOn(false); }
 
-  // Turns the light off and sets its other values (color, brightness) back to
-  // their first-boot defaults. Call after Matter.begin().
+  // Turns the light off and sets its other values (color, brightness, fade
+  // time) back to their first-boot defaults. Call after Matter.begin().
   void reset();
 
   // The Matter endpoint.
   MatterEndPoint &endpoint() { return _endpoint; }
 
 protected:
+  static constexpr uint16_t SCALE_ON = 4096;
+
   const uint8_t _pin;
   MatterEndPoint &_endpoint;
 
@@ -61,20 +63,54 @@ protected:
   // reset() has already turned the light off.
   virtual void resetLight() = 0;
 
-  // Identify blink: showIdentify() turns the blink on or off; restore() puts
-  // the light back to the state Matter holds.
+  // Writes the color and brightness Matter holds to the light, scaled by
+  // scale / SCALE_ON: 0 is off, and values in between are used while fading.
+  virtual void show(uint16_t scale) = 0;
+
+  // Identify blink: turns the blink on or off.
   virtual void showIdentify(bool on) = 0;
-  virtual void restore() = 0;
 
   // The on/off state Matter holds, and changing it through Matter. Every
   // Matter light has the On/Off cluster, so this works for all drivers.
   bool isOn();
   void setOn(bool on);
 
-  // Saves the on/off state, for drivers to call when Matter changes the light.
-  void saveOn(bool on);
+  // For drivers to call when Matter changes the light. Saves the on/off state
+  // and starts the fade. Returns the scale to write the new color or brightness
+  // with now; loop() does the rest of the fade.
+  uint16_t changed(bool on);
+
+  // Saves the driver's extra values. A driver with only on/off has none.
+  virtual void saveLight() = 0;
 
 private:
+  // Set by changed(), usually in the Matter task.
+  volatile bool _on = false;
+  volatile uint16_t _scale = 0; // what the light shows now
+  volatile bool _unsaved = false;
+  volatile uint32_t _changedMs = 0;
+
+  uint32_t _fadeStepMs = 0;
+
+  // Fade time: Matter's OnOffTransitionTime, in tenths of a second. Lights
+  // without brightness have none.
+  //
+  // Matter could do the fading, but it moves the light's brightness step by step
+  // and only reports "off" at the end. The fade is done here instead: Matter
+  // holds the new state from the start, so it can be saved, and turned around
+  // halfway, and only the light's output fades.
+  bool _hasFadeTime = false;
+  uint16_t _fadeTime = 0;
+  uint32_t _fadeTimeCheckMs = 0;
+
+  void beginFadeTime();
+  void updateFadeTime();
+  bool isLevelMoving();
+  void fadeLoop();
+  void saveLoop();
+  void restore() { show(_scale); }
+  static esp_err_t onCommand(const chip::app::ConcreteCommandPath &path, chip::TLV::TLVReader &data, void *handler);
+
   // Identify: a controller asks the light to show which one it is, e.g. Apple
   // Home's "Identify Accessory". The light then blinks. onIdentify() runs in
   // the Matter task, so it only records the request; loop() blinks.

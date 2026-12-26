@@ -15,15 +15,16 @@ public:
 protected:
   // Identify blink: full brightness, or off.
   void showIdentify(bool on) override;
-  void restore() override { write(_light.getOnOff(), _light.getBrightness()); }
+  void show(uint16_t scale) override { write(scale, _light.getBrightness()); }
 
   void beginLight(bool on) override;
   void resetLight() override;
+  void saveLight() override;
 
 private:
   MatterDimmableLight _light;
 
-  void write(bool on, uint8_t brightness);
+  void write(uint16_t scale, uint8_t brightness);
   bool onChange(bool on, uint8_t brightness);
 };
 

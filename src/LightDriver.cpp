@@ -1,16 +1,38 @@
 #include "LightDriver.h"
 
+#include <app/CommandHandler.h>
+
+// First boot and new pairing: fade time in tenths of a second.
+#ifndef DEFAULT_FADE_TIME
+#error "Set DEFAULT_FADE_TIME in platformio.ini"
+#endif
+
 using namespace chip::app::Clusters;
 
 static const char *TAG = "light";
 
 static const char *PREF_NAMESPACE = "light";
 static const char *PREF_ON = "on";
+static const char *PREF_FADE_TIME = "fade";
+
+// Time between two steps of a fade.
+constexpr uint32_t FADE_STEP_MS = 10;
+// How often to check whether a controller changed the fade time.
+constexpr uint32_t FADE_TIME_CHECK_MS = 1000;
+// Color and brightness are saved this long after a change, when the Matter
+// library has the new values in place.
+constexpr uint32_t SAVE_DELAY_MS = 50;
+
+// The light onCommand() is for; Matter's command callbacks take no argument.
+static LightDriver *fadingLight = nullptr;
 
 void LightDriver::begin()
 {
   _prefs.begin(PREF_NAMESPACE, false);
-  beginLight(_prefs.getBool(PREF_ON, true)); // first boot: on
+  _on = _prefs.getBool(PREF_ON, true); // first boot: on
+  _scale = _on ? SCALE_ON : 0;
+  beginLight(_on);
+  beginFadeTime();
   _endpoint.onIdentify([this](bool active)
                        { return onIdentify(active); });
 }
@@ -21,11 +43,18 @@ void LightDriver::update()
   ESP_LOGI(TAG, "%s light restored, %s", name(), isOn() ? "on" : "off");
 }
 
-// Off first, so the new color or brightness doesn't show.
+// Off first and without a fade, so the new color or brightness doesn't show.
 void LightDriver::reset()
 {
   turnOff();
+  _scale = 0;
+  restore();
   resetLight();
+  if (_hasFadeTime)
+  {
+    esp_matter_attr_val_t val = esp_matter_uint16(DEFAULT_FADE_TIME);
+    endpoint().updateAttributeVal(LevelControl::Id, LevelControl::Attributes::OnOffTransitionTime::Id, &val);
+  }
   ESP_LOGI(TAG, "%s light reset to its defaults, off", name());
 }
 
@@ -47,7 +76,129 @@ void LightDriver::setOn(bool on)
   endpoint().updateAttributeVal(OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
 }
 
-void LightDriver::saveOn(bool on) { _prefs.putBool(PREF_ON, on); }
+uint16_t LightDriver::changed(bool on)
+{
+  _prefs.putBool(PREF_ON, on); // does nothing if it is saved already
+  _on = on;
+  if (!_hasFadeTime || _fadeTime == 0)
+  {
+    _scale = on ? SCALE_ON : 0;
+  }
+  _changedMs = millis();
+  _unsaved = true;
+  return _scale;
+}
+
+// Adds the fade time to a light with brightness, and takes over the commands
+// that fade. The Matter library doesn't keep the fade time over a restart, so it
+// is saved here.
+void LightDriver::beginFadeTime()
+{
+  esp_matter::endpoint_t *ep = esp_matter::endpoint::get(esp_matter::node::get(), endpoint().getEndPointId());
+  esp_matter::cluster_t *level = esp_matter::cluster::get(ep, LevelControl::Id);
+  if (!level)
+  {
+    return;
+  }
+  _fadeTime = _prefs.getUShort(PREF_FADE_TIME, DEFAULT_FADE_TIME);
+  _hasFadeTime = esp_matter::cluster::level_control::attribute::create_on_off_transition_time(level, _fadeTime);
+
+  fadingLight = this;
+  esp_matter::cluster_t *onOff = esp_matter::cluster::get(ep, OnOff::Id);
+  for (uint32_t id : {OnOff::Commands::On::Id, OnOff::Commands::Off::Id, OnOff::Commands::Toggle::Id,
+                      OnOff::Commands::OffWithEffect::Id})
+  {
+    esp_matter::command_t *command = esp_matter::command::get(onOff, id, esp_matter::COMMAND_FLAG_ACCEPTED);
+    if (command)
+    {
+      esp_matter::command::set_user_callback(command, onCommand);
+    }
+  }
+}
+
+// Runs in the Matter task before Matter's own handling of an on/off command,
+// which it replaces: that would fade the brightness.
+esp_err_t LightDriver::onCommand(const chip::app::ConcreteCommandPath &path, chip::TLV::TLVReader &, void *handler)
+{
+  bool on = path.mCommandId == OnOff::Commands::On::Id ||
+            (path.mCommandId == OnOff::Commands::Toggle::Id && !fadingLight->isOn());
+  fadingLight->setOn(on);
+  static_cast<chip::app::CommandHandler *>(handler)->AddStatus(path, chip::Protocols::InteractionModel::Status::Success);
+  return ESP_FAIL; // answered above; this only skips Matter's own handling
+}
+
+void LightDriver::updateFadeTime()
+{
+  esp_matter_attr_val_t val = esp_matter_invalid(nullptr);
+  if (_hasFadeTime &&
+      endpoint().getAttributeVal(LevelControl::Id, LevelControl::Attributes::OnOffTransitionTime::Id, &val) &&
+      val.val.u16 != _fadeTime)
+  {
+    _fadeTime = val.val.u16;
+    _prefs.putUShort(PREF_FADE_TIME, _fadeTime);
+    ESP_LOGI(TAG, "Fade time saved, %u.%u s", _fadeTime / 10, _fadeTime % 10);
+  }
+}
+
+// True while Matter changes the brightness step by step, as a controller asked
+// for a slow change.
+bool LightDriver::isLevelMoving()
+{
+  esp_matter_attr_val_t val = esp_matter_invalid(nullptr);
+  return _hasFadeTime &&
+         endpoint().getAttributeVal(LevelControl::Id, LevelControl::Attributes::RemainingTime::Id, &val) &&
+         val.val.u16 != 0;
+}
+
+// Moves the light's output towards on or off, over the fade time.
+void LightDriver::fadeLoop()
+{
+  uint16_t target = _on ? SCALE_ON : 0;
+  uint16_t scale = _scale;
+  if (scale == target)
+  {
+    _fadeStepMs = millis();
+    return;
+  }
+  uint32_t elapsedMs = millis() - _fadeStepMs;
+  if (elapsedMs < FADE_STEP_MS)
+  {
+    return;
+  }
+  uint32_t fadeMs = _fadeTime * 100;
+  uint32_t step = elapsedMs < fadeMs ? SCALE_ON * elapsedMs / fadeMs : SCALE_ON;
+  if (step == 0)
+  {
+    return; // a very slow fade; wait for a whole step
+  }
+  _fadeStepMs = millis();
+  if (target > scale)
+  {
+    scale = min<uint32_t>(target, scale + step);
+  }
+  else
+  {
+    scale = scale > step ? scale - step : 0;
+  }
+  _scale = scale;
+  if (!_identify.active)
+  {
+    restore();
+  }
+}
+
+// Saves the color and brightness. During a slow change by Matter it waits for
+// the end instead of saving each step; the on/off state is saved by changed().
+void LightDriver::saveLoop()
+{
+  // millis() is read after the flag: the Matter task may set it any time.
+  if (_unsaved && millis() - _changedMs >= SAVE_DELAY_MS && !isLevelMoving())
+  {
+    _unsaved = false; // first, so a change while saving is saved next time
+    ESP_LOGI(TAG, "%s light %s", name(), _on ? "on" : "off");
+    saveLight();
+  }
+}
 
 bool LightDriver::onIdentify(bool active)
 {
@@ -88,6 +239,14 @@ bool LightDriver::onIdentify(bool active)
 
 void LightDriver::loop()
 {
+  fadeLoop();
+  saveLoop();
+  if (millis() - _fadeTimeCheckMs >= FADE_TIME_CHECK_MS)
+  {
+    _fadeTimeCheckMs = millis();
+    updateFadeTime();
+  }
+
   uint32_t now = millis();
   if (_identifyChanged)
   {
