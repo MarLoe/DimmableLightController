@@ -74,7 +74,7 @@ color order isn't GRB.
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
-file is about 2.0 million bytes (98% of a partition, about 29 KB free).
+file is about 2.0 million bytes (98% of a partition, about 26 KB free).
 
 Every build prints how much of the partition the firmware file takes, and fails
 if it doesn't fit. PlatformIO's own "Flash" percentage is lower, because it
@@ -175,6 +175,9 @@ DimmableLight v1.2.0 started (PWM driver, pin 2)
 ```
 
 The log level is set with `CORE_DEBUG_LEVEL` in `platformio.ini`.
+
+The temperature inside the chip is logged once a minute, at log level 3 (info)
+or higher. Up to about 70 °C is nothing to worry about.
 
 The onboard LED is reported as pin 70, a virtual pin number (GPIO count + 21)
 that the Arduino core uses for the WS2812 LED.

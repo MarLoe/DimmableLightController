@@ -57,6 +57,12 @@ constexpr uint32_t CRASHED_SHOW_MS = 1000;
 constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
 constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
 
+// Pause between two rounds of loop(). Lets the processor core rest, so the chip
+// stays cooler; must stay well below a fade step (10 ms).
+constexpr uint32_t LOOP_PAUSE_MS = 2;
+// How often the chip's temperature is logged.
+constexpr uint32_t TEMPERATURE_LOG_INTERVAL_MS = 60000;
+
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
 #endif
@@ -328,6 +334,20 @@ void buttonLoop()
   }
 }
 
+// Only logs, so it's left out when info messages aren't logged.
+#if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
+// Logs the temperature inside the chip, which is higher than on its surface.
+void temperatureLoop()
+{
+  static uint32_t lastLogMs = 0;
+  if (millis() - lastLogMs >= TEMPERATURE_LOG_INTERVAL_MS)
+  {
+    lastLogMs = millis();
+    ESP_LOGI(TAG, "Chip temperature %.1f C", temperatureRead());
+  }
+}
+#endif
+
 void setup()
 {
   Serial.begin(115200); // ESP_LOGx output goes to this port
@@ -365,10 +385,16 @@ void setup()
 
 void loop()
 {
-  matterStatusLoop();
+#if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
+  temperatureLoop();
+#endif
+
+matterStatusLoop();
   light.loop(); // fade, Identify blink
   release.loop();
   buttonLoop();
   statusLoop(); // last, so it has the final say on a shared LED
   sleepLoop();
+
+  delay(LOOP_PAUSE_MS);
 }
