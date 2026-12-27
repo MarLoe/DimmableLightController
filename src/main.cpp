@@ -25,7 +25,8 @@
 // ground. Click toggles the light, hold 5 s to remove it from all controllers
 // (decommission) so it can be paired again.
 //
-// While not paired, the board goes to deep sleep after UNPAIRED_SLEEP_DELAY_MS.
+// While not paired, the light starts off, to save power, and the board goes to
+// deep sleep after UNPAIRED_SLEEP_DELAY_MS.
 // Without WiFi, it sleeps for NO_WIFI_SLEEP_MS at a time and tries again in
 // between. The button always wakes it up.
 //
@@ -266,6 +267,7 @@ void matterStatusLoop()
     // Removed from the last controller (button hold, or removed in the
     // controller's app). Restart so the device opens for pairing again.
     ESP_LOGW(TAG, "Matter: removed from all controllers, restarting");
+    light.blank(); // stays off after the restart, see setup()
     delay(500);
     // A failed first pairing ends up here too; show it before restarting.
     statusLed.show(pairingFailed ? Status::PairingFailed : Status::Unpaired);
@@ -377,7 +379,11 @@ void setup()
   // Last step, after all endpoints are set up. Matter starts WiFi itself:
   // with the network it got during pairing, or Bluetooth pairing if none.
   Matter.begin();
-  if (!lightHeldOff)
+  if (esp_matter::is_started() && !Matter.isDeviceCommissioned())
+  {
+    light.turnOff(false); // pairing mode: save power
+  }
+  else if (!lightHeldOff)
   {
     light.update(); // apply the restored state to the light
   }
@@ -389,7 +395,7 @@ void loop()
   temperatureLoop();
 #endif
 
-matterStatusLoop();
+  matterStatusLoop();
   light.loop(); // fade, Identify blink
   release.loop();
   buttonLoop();

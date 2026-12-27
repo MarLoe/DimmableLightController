@@ -29,7 +29,7 @@ static LightDriver *fadingLight = nullptr;
 void LightDriver::begin()
 {
   _prefs.begin(PREF_NAMESPACE, false);
-  _on = _prefs.getBool(PREF_ON, true); // first boot: on
+  _on = _prefs.getBool(PREF_ON, false); // first boot: off
   _scale = _on ? SCALE_ON : 0;
   beginLight(_on);
   beginFadeTime();
@@ -43,12 +43,25 @@ void LightDriver::update()
   ESP_LOGI(TAG, "%s light restored, %s", name(), isOn() ? "on" : "off");
 }
 
-// Off first and without a fade, so the new color or brightness doesn't show.
+void LightDriver::turnOff(bool fade)
+{
+  if (!fade)
+  {
+    // Set first, so the light doesn't light up or fade on the way.
+    _on = false;
+    _scale = 0;
+  }
+  setOn(false);
+  if (!fade)
+  {
+    restore(); // setOn() does nothing if Matter has the light off already
+  }
+}
+
+// Off first, so the new color or brightness doesn't show.
 void LightDriver::reset()
 {
-  turnOff();
-  _scale = 0;
-  restore();
+  turnOff(false);
   resetLight();
   if (_hasFadeTime)
   {

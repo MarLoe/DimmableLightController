@@ -35,7 +35,8 @@ public:
 
   // Changes the light through Matter, so controllers see the change too.
   void toggle() { setOn(!isOn()); }
-  void turnOff() { setOn(false); }
+  // Without `fade` the light goes off at once.
+  void turnOff(bool fade = true);
 
   // Turns the light off and sets its other values (color, brightness, fade
   // time) back to their first-boot defaults. Call after Matter.begin().

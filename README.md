@@ -16,7 +16,8 @@ switch and dim it. It can drive three kinds of light, chosen when you build:
   as a Matter on/off light.
 
 The light remembers its last state in flash and restores it after a power cut.
-On first boot it is on, at half brightness for RGB (white) and PWM.
+Until it is paired, it starts off, to save power; the button can still turn it on.
+On first boot the brightness is half for RGB (white) and PWM.
 
 A new pairing resets the light: off, white (RGB), and at half brightness with the
 default fade time (RGB and PWM). Sharing a paired light with another controller doesn't.
