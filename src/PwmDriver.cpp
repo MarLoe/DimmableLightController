@@ -10,8 +10,8 @@ constexpr uint32_t PWM_FREQ_HZ = 5000;
 constexpr uint8_t PWM_RESOLUTION_BITS = 10;
 constexpr uint32_t PWM_MAX = (1u << PWM_RESOLUTION_BITS) - 1;
 
-// First boot and new pairing: half brightness.
-constexpr uint8_t DEFAULT_BRIGHTNESS = 128;
+// First boot and new pairing: full brightness (254 is Matter's highest).
+constexpr uint8_t DEFAULT_BRIGHTNESS = 254;
 
 void PwmDriver::beginLight(bool on)
 {

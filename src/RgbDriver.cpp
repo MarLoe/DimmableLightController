@@ -11,8 +11,9 @@ static const char *TAG = "rgb";
 
 static const char *PREF_HSV = "hsv";
 
-// First boot and new pairing: white (no saturation) at half brightness.
-constexpr espHsvColor_t DEFAULT_COLOR = {0, 0, 128};
+// First boot and new pairing: white (no saturation) at full brightness
+// (254 is Matter's highest).
+constexpr espHsvColor_t DEFAULT_COLOR = {0, 0, 254};
 
 static uint32_t packHsv(espHsvColor_t hsv) { return (uint32_t)hsv.h << 16 | hsv.s << 8 | hsv.v; }
 static espHsvColor_t unpackHsv(uint32_t value) { return {uint16_t(value >> 16), uint8_t(value >> 8), uint8_t(value)}; }
