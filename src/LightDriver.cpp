@@ -76,8 +76,28 @@ void LightDriver::setOn(bool on)
   endpoint().updateAttributeVal(OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
 }
 
+// Tells Matter that the light's data is new. A controller that reconnects, such
+// as a restarted app, names the data version it has and only gets newer data.
+// esp-matter 1.5 doesn't raise the version when a dimming or color command
+// changes the light, so the app would keep showing the old state, e.g. "Off".
+// Fixed in later esp-matter versions; raising it twice does no harm.
+//
+// Runs in Matter's change callback, which holds the Matter lock.
+void LightDriver::raiseDataVersion()
+{
+  for (uint32_t id : {OnOff::Id, LevelControl::Id, ColorControl::Id})
+  {
+    esp_matter::cluster_t *cluster = esp_matter::cluster::get(endpoint().getEndPointId(), id);
+    if (cluster) // not every light has all of them
+    {
+      esp_matter::cluster::increase_data_version(cluster);
+    }
+  }
+}
+
 uint16_t LightDriver::changed(bool on)
 {
+  raiseDataVersion();
   _prefs.putBool(PREF_ON, on); // does nothing if it is saved already
   _on = on;
   if (!_hasFadeTime || _fadeTime == 0)

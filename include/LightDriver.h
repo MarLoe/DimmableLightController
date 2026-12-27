@@ -103,6 +103,7 @@ private:
   uint16_t _fadeTime = 0;
   uint32_t _fadeTimeCheckMs = 0;
 
+  void raiseDataVersion();
   void beginFadeTime();
   void updateFadeTime();
   bool isLevelMoving();
