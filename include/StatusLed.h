@@ -6,7 +6,7 @@
 enum class Status
 {
   Normal,        // off
-  Unpaired,      // blue, blinking: waiting for pairing
+  Unpaired,      // blue, blinking: waiting for pairing, or for sharing
   Pairing,       // blue, blinking fast: pairing in progress
   PairingFailed, // red, blinking fast
   Connecting,    // green, blinking fast: paired, connecting to the network

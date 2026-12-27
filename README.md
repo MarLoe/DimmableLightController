@@ -101,6 +101,12 @@ the Home app, choose **Turn On Pairing Mode**, and add the code it shows in
 Home Assistant's Matter integration. Both then control the light at the same
 time.
 
+**Sharing a paired light** with another Home or app works the same way: use the
+new code the Home app shows each time you turn on pairing mode. The code in the
+log only works while the light isn't paired. Pairing mode ends by itself after a
+few minutes; until then the status LED blinks blue. The other phone or controller
+must be on the same network as the light.
+
 The light shows up as "DimmableLight" (`DEVICE_NAME` in `src/main.cpp`), with
 "ML-Consulting" as manufacturer (`VENDOR_NAME`).
 Changing the name in the firmware doesn't rename a light that is already
@@ -194,7 +200,7 @@ works.
 | LED                         | Meaning                                                               |
 | --------------------------- | --------------------------------------------------------------------- |
 | Off                         | Running normally, or in sleep mode                                    |
-| Blue, blinking              | Not paired; waiting for pairing                                       |
+| Blue, blinking              | Pairing mode: not paired, or turned on in an app to share the light   |
 | Blue, blinking fast         | Pairing in progress                                                   |
 | Red, blinking fast (5 s)    | Pairing failed                                                        |
 | Green, blinking fast        | Paired, connecting to the network                                     |

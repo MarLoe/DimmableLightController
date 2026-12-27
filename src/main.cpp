@@ -163,6 +163,14 @@ bool hasIpAddress()
   return netif && esp_netif_get_ip_info(netif, &info) == ESP_OK && info.ip.addr != 0;
 }
 
+// True while a new controller can pair. That is also so on a paired light when
+// pairing mode is turned on in an app, to share it with another controller.
+bool isPairingWindowOpen()
+{
+  return esp_matter::is_started() &&
+         chip::Server::GetInstance().GetCommissioningWindowManager().IsCommissioningWindowOpen();
+}
+
 // The status to show now, most important first.
 Status currentStatus()
 {
@@ -191,7 +199,7 @@ Status currentStatus()
     return Status::Crashed;
   if (pairingFailed)
     return Status::PairingFailed;
-  if (pairingActive && !(paired && wifi)) // not while sharing with another controller
+  if (pairingActive)
     return Status::Pairing;
   if (!paired)
     return Status::Unpaired;
@@ -201,6 +209,8 @@ Status currentStatus()
     return Status::NoIpAddress;
   if (!ip)
     return Status::Connecting;
+  if (isPairingWindowOpen())
+    return Status::Unpaired;
   if (updateFailed)
     return Status::UpdateFailed;
   return Status::Normal;
@@ -256,11 +266,13 @@ void matterStatusLoop()
   static bool wasCommissioned = false;
   static bool wasWifiConnected = false;
   static bool wasOnline = false;
+  static bool wasWindowOpen = false;
   static uint32_t lastPairingInfoMs = 0;
 
   bool commissioned = Matter.isDeviceCommissioned();
   bool wifiConnected = Matter.isWiFiConnected();
   bool online = Matter.isOnline();
+  bool windowOpen = isPairingWindowOpen();
 
   if (!first && wasCommissioned && !commissioned)
   {
@@ -304,11 +316,16 @@ void matterStatusLoop()
   {
     ESP_LOGI(TAG, "Matter: controller %s", online ? "connected" : "not connected");
   }
+  if (first || windowOpen != wasWindowOpen)
+  {
+    ESP_LOGI(TAG, "Matter: pairing mode %s", windowOpen ? "on" : "off");
+  }
 
   first = false;
   wasCommissioned = commissioned;
   wasWifiConnected = wifiConnected;
   wasOnline = online;
+  wasWindowOpen = windowOpen;
 }
 
 void buttonLoop()
