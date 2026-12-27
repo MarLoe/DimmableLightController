@@ -21,12 +21,13 @@
 // STATUS_LED_PIN sets the pin of the RGB status LED (StatusLed.h), per board. It
 // may be the light's own LED: a status then covers the light until it clears.
 //
-// BOOT button: click toggles the light, hold 5 s to remove it from all
-// controllers (decommission) so it can be paired again.
+// BUTTON_PIN sets the pin of the push button, per board; the button connects it to
+// ground. Click toggles the light, hold 5 s to remove it from all controllers
+// (decommission) so it can be paired again.
 //
 // While not paired, the board goes to deep sleep after UNPAIRED_SLEEP_DELAY_MS.
 // Without WiFi, it sleeps for NO_WIFI_SLEEP_MS at a time and tries again in
-// between. The BOOT button always wakes it up.
+// between. The button always wakes it up.
 //
 // Firmware updates over WiFi are pulled from GitHub releases (ReleaseUpdate.h).
 
@@ -38,8 +39,6 @@ static const char *DEVICE_NAME = "DimmableLight";
 
 // Manufacturer shown in the controller's accessory details.
 static const char *VENDOR_NAME = "ML-Consulting";
-
-constexpr uint8_t BUTTON_PIN = BOOT_PIN;
 
 // How often the pairing codes are logged while not paired.
 constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 10000;
@@ -60,6 +59,10 @@ constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
 
 #ifndef LIGHT_LED_PIN
 #error "Set LIGHT_LED_PIN to the light's pin (RGB_BUILTIN for the onboard LED)"
+#endif
+
+#ifndef BUTTON_PIN
+#error "Set BUTTON_PIN to the push button's pin (GPIO0-21, so it can wake the board)"
 #endif
 
 #ifndef STATUS_LED_PIN
@@ -254,7 +257,7 @@ void matterStatusLoop()
 
   if (!first && wasCommissioned && !commissioned)
   {
-    // Removed from the last controller (BOOT button hold, or removed in the
+    // Removed from the last controller (button hold, or removed in the
     // controller's app). Restart so the device opens for pairing again.
     ESP_LOGW(TAG, "Matter: removed from all controllers, restarting");
     delay(500);

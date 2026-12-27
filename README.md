@@ -27,7 +27,7 @@ RGB and PWM lights fade when they are turned on or off, over 0.5 seconds by
 default (`DEFAULT_FADE_TIME` in `platformio.ini`, in tenths of a second).
 Only the light itself fades: controllers see the new state at once, and it is
 saved at once. Turning the light on or off again during a fade, from a controller
-or with BOOT, turns the fade around. On/off lights can't fade.
+or with the button, turns the fade around. On/off lights can't fade.
 
 The fade time is Matter's standard `OnOffTransitionTime` attribute, in tenths of
 a second; 0 turns fading off. A controller can change it, and the light saves
@@ -110,25 +110,33 @@ paired; rename it in the controller's app instead.
 The pairing code is the Matter SDK's default test code, the same on every
 board. That's fine for development, but a product needs its own codes.
 
-### BOOT button
+### Button
+
+A push button controls the light:
 
 - **Click:** toggle the light on or off.
 - **Hold 5 seconds:** remove the light from all controllers. It restarts and
   can be paired again.
 
+`BUTTON_PIN` in the environment sets the button's pin: the board's own BOOT button
+(`BOOT_PIN`) by default. To use an external button, wire a normally open
+push button between a free pin and GND, without a resistor, and set `BUTTON_PIN` to
+that pin. It must be one of GPIO0-21 to wake the board from sleep, and not the
+light's pin.
+
 ### Sleep mode
 
 A board that isn't paired goes to deep sleep after 30 seconds, with the light
-and the status LED off. Press the BOOT button to wake it up: it restarts and
-can be paired again. It stays awake while a phone is connected or pairing.
+and the status LED off. Press the button to wake it up: it restarts and can be
+paired again. It stays awake while a phone is connected or pairing.
 
 A paired board sleeps only without WiFi. When the status LED has blinked red
 for 30 seconds, the board sleeps for 2 minutes, then wakes up and tries again,
-until WiFi is back. The BOOT button wakes it up sooner. The light is off during
+until WiFi is back. The button wakes it up sooner. The light is off during
 sleep. After a timed wakeup it stays off until WiFi is back or you click the
 button, so it doesn't go on and off during an outage.
 
-USB is off during deep sleep, so the serial port disappears. Press BOOT before
+USB is off during deep sleep, so the serial port disappears. Press the button before
 uploading or opening the monitor.
 
 ### Identify
@@ -242,7 +250,7 @@ in.
 ## Project layout
 
 - `platformio.ini`: board definition and build environments
-- `src/main.cpp`: the firmware: Matter status and the BOOT button
+- `src/main.cpp`: the firmware: Matter status and the button
 - `include/LightDriver.h`, `src/LightDriver.cpp`: the abstract base class of
   the drivers, including the Identify blink
 - `include/RgbDriver.h`, `src/RgbDriver.cpp`: the RGB LED as a Matter color
@@ -257,7 +265,7 @@ in.
 - `include/StatusLed.h`, `src/StatusLed.cpp`: the status LED's colors and
   blinking; `src/main.cpp` decides which status to show
 - `include/DeepSleep.h`, `src/DeepSleep.cpp`: deep sleep, with wakeup on the
-  BOOT button or after a set time
+  button or after a set time
 - `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
   held, such as WiFi being down
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
