@@ -22,8 +22,9 @@
 // may be the light's own LED: a status then covers the light until it clears.
 //
 // BUTTON_PIN sets the pin of the push button, per board; the button connects it to
-// ground. Click toggles the light, hold 5 s to remove it from all controllers
-// (decommission) so it can be paired again.
+// ground. Click toggles the light, double click sets full brightness, and holding
+// dims it. Hold 10 s to remove it from all controllers (decommission) so it can be
+// paired again.
 //
 // While not paired, the light starts off, to save power, and the board goes to
 // deep sleep after UNPAIRED_SLEEP_DELAY_MS.
@@ -57,6 +58,14 @@ constexpr uint32_t NETWORK_GRACE_MS = 15000;
 constexpr uint32_t CRASHED_SHOW_MS = 1000;
 constexpr uint32_t PAIRING_FAILED_SHOW_MS = 5000;
 constexpr uint32_t UPDATE_FAILED_SHOW_MS = 60000;
+
+// Button: how long after a click a second one makes it a double click. A single
+// click takes effect after this time.
+constexpr uint32_t DOUBLE_CLICK_MS = 350;
+// How long to hold it to start dimming, and to remove the light from all its
+// controllers. Must leave time to dim from one end to the other (6 s).
+constexpr uint32_t DIM_HOLD_MS = 500;
+constexpr uint32_t REMOVE_HOLD_MS = 10000;
 
 // Pause between two rounds of loop(). Lets the processor core rest, so the chip
 // stays cooler; must stay well below a fade step (10 ms).
@@ -328,28 +337,71 @@ void matterStatusLoop()
   wasWindowOpen = windowOpen;
 }
 
+// After a timed wakeup the light is off whatever Matter says. Makes that so in
+// Matter too, before the button changes the light.
+void endHeldOff()
+{
+  if (lightHeldOff)
+  {
+    lightHeldOff = false;
+    light.turnOff(false);
+  }
+}
+
 void buttonLoop()
 {
+  static bool started = false;
+  static bool holding = false;
+  static uint32_t holdStartMs = 0;
+
+  if (!started)
+  {
+    // A press from before the start, to wake the board or to remove it from its
+    // controllers, must not change the light: wait until it is released.
+    if (digitalRead(BUTTON_PIN) == LOW)
+    {
+      return;
+    }
+    started = button.begin(BUTTON_PIN);
+  }
+
   matterButtonEvent_t event;
   while ((event = button.poll()) != MATTER_BUTTON_NONE)
   {
     if (event == MATTER_BUTTON_CLICK)
     {
       ESP_LOGI(TAG, "Button: toggle light");
-      if (lightHeldOff)
-      {
-        // The light is off whatever Matter says, so the click turns it on.
-        lightHeldOff = false;
-        light.turnOff();
-      }
+      endHeldOff();
       light.toggle();
+    }
+    else if (event == MATTER_BUTTON_DOUBLE_CLICK)
+    {
+      ESP_LOGI(TAG, "Button: full brightness");
+      endHeldOff();
+      light.turnOnFull();
     }
     else if (event == MATTER_BUTTON_LONG_HOLD)
     {
-      ESP_LOGW(TAG, "Button: removing from all Matter controllers");
-      light.turnOff();
-      Matter.decommission();
+      ESP_LOGI(TAG, "Button: dim light");
+      endHeldOff();
+      light.startDimming();
+      holding = true;
+      holdStartMs = millis();
     }
+  }
+
+  if (holding && !button.isPressed())
+  {
+    holding = false;
+    light.stopDimming();
+  }
+  else if (holding && millis() - holdStartMs >= REMOVE_HOLD_MS - DIM_HOLD_MS)
+  {
+    holding = false;
+    ESP_LOGW(TAG, "Button: removing from all Matter controllers");
+    light.stopDimming();
+    light.turnOff();
+    Matter.decommission();
   }
 }
 
@@ -382,7 +434,9 @@ void setup()
     lightHeldOff = true;
   }
 
-  button.begin(BUTTON_PIN);
+  pinMode(BUTTON_PIN, INPUT_PULLUP); // buttonLoop() starts the button
+  button.setDoubleClickGapMs(DOUBLE_CLICK_MS);
+  button.setLongHoldMs(DIM_HOLD_MS);
   statusLed.begin();
   light.begin();
   release.onEvent(onUpdateEvent);
@@ -413,7 +467,7 @@ void loop()
 #endif
 
   matterStatusLoop();
-  light.loop(); // fade, Identify blink
+  light.loop(); // fade, dimming, Identify blink
   release.loop();
   buttonLoop();
   statusLoop(); // last, so it has the final say on a shared LED

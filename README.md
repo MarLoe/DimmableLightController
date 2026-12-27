@@ -75,7 +75,7 @@ color order isn't GRB.
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
-file is about 2.0 million bytes (98% of a partition, about 26 KB free).
+file is about 2.0 million bytes (98% of a partition, about 24 KB free).
 
 Every build prints how much of the partition the firmware file takes, and fails
 if it doesn't fit. PlatformIO's own "Flash" percentage is lower, because it
@@ -120,8 +120,16 @@ board. That's fine for development, but a product needs its own codes.
 A push button controls the light:
 
 - **Click:** toggle the light on or off.
-- **Hold 5 seconds:** remove the light from all controllers. It restarts and
+- **Double click:** full brightness, also when the light is off.
+- **Hold:** dim the light until you let go, over 6 seconds for the whole range.
+  Each hold goes the other way. At the bottom the light turns off; a click then
+  brings back the brightness from before the hold. If the light is off, it starts
+  dim and goes up.
+- **Hold 10 seconds:** remove the light from all controllers. It restarts and
   can be paired again.
+
+A click takes effect after 0.35 seconds, as the light first waits for a possible
+second one. On/off lights can't dim; a double click turns them on.
 
 `BUTTON_PIN` in the environment sets the button's pin: the board's own BOOT button
 (`BOOT_PIN`) in both environments. To use an external button, wire a normally open

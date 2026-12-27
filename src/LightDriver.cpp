@@ -1,6 +1,7 @@
 #include "LightDriver.h"
 
 #include <app/CommandHandler.h>
+#include <app/reporting/reporting.h>
 
 // First boot and new pairing: fade time in tenths of a second.
 #ifndef DEFAULT_FADE_TIME
@@ -22,6 +23,18 @@ constexpr uint32_t FADE_TIME_CHECK_MS = 1000;
 // Color and brightness are saved this long after a change, when the Matter
 // library has the new values in place.
 constexpr uint32_t SAVE_DELAY_MS = 50;
+
+// Dimming with the button: the range, in Matter's brightness (1-254), and the
+// time from one end to the other. Below the lowest the light turns off.
+constexpr uint8_t DIM_MIN_LEVEL = 1;
+constexpr uint8_t DIM_MAX_LEVEL = 254;
+constexpr uint32_t DIM_RANGE_MS = 6000;
+// Time between two steps. Must be below SAVE_DELAY_MS, so only the end is saved.
+constexpr uint32_t DIM_STEP_MS = 20;
+// Controllers get the new brightness this often while dimming, and at the end.
+// Matter's own dimming reports once a second, but then apps lag behind. A
+// controller can ask for fewer reports; Matter then skips some.
+constexpr uint32_t DIM_REPORT_MS = 250;
 
 // The light onCommand() is for; Matter's command callbacks take no argument.
 static LightDriver *fadingLight = nullptr;
@@ -55,6 +68,138 @@ void LightDriver::turnOff(bool fade)
   if (!fade)
   {
     restore(); // setOn() does nothing if Matter has the light off already
+  }
+}
+
+void LightDriver::turnOnFull()
+{
+  if (!_hasFadeTime)
+  {
+    setOn(true); // no brightness
+  }
+  else if (isOn())
+  {
+    dimTo(DIM_MAX_LEVEL, _fadeTime * 100);
+  }
+  else
+  {
+    _dimming = false;
+    setLevel(DIM_MAX_LEVEL);
+    reportLevel();
+    setOn(true);
+  }
+}
+
+void LightDriver::startDimming()
+{
+  if (!_hasFadeTime)
+  {
+    return; // no brightness
+  }
+  if (!isOn())
+  {
+    setLevel(DIM_MIN_LEVEL); // before it is on, so the old brightness doesn't show
+    setOn(true);
+    _dimUp = true;
+  }
+  else if (level() <= DIM_MIN_LEVEL)
+  {
+    _dimUp = true;
+  }
+  else if (level() >= DIM_MAX_LEVEL)
+  {
+    _dimUp = false;
+  }
+  else
+  {
+    _dimUp = !_dimUp;
+  }
+  dimTo(_dimUp ? DIM_MAX_LEVEL : DIM_MIN_LEVEL, DIM_RANGE_MS);
+}
+
+void LightDriver::stopDimming()
+{
+  if (_dimming)
+  {
+    _dimming = false;
+    reportLevel();
+  }
+}
+
+// The brightness Matter holds.
+uint8_t LightDriver::level()
+{
+  esp_matter_attr_val_t val = esp_matter_invalid(nullptr);
+  endpoint().getAttributeVal(LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id, &val);
+  return val.val.u8;
+}
+
+// Goes through the Matter light's change callback, like setOn(), but doesn't
+// tell the controllers: dimming would send them a message for every step.
+void LightDriver::setLevel(uint8_t newLevel)
+{
+  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+  if (newLevel != level())
+  {
+    esp_matter_attr_val_t val = esp_matter_nullable_uint8(newLevel);
+    endpoint().setAttributeVal(LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id, &val);
+  }
+}
+
+void LightDriver::reportLevel()
+{
+  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+  MatterReportingAttributeChangeCallback(endpoint().getEndPointId(), LevelControl::Id,
+                                         LevelControl::Attributes::CurrentLevel::Id);
+}
+
+void LightDriver::dimTo(uint8_t newLevel, uint32_t rangeMs)
+{
+  _dimFrom = level();
+  _dimTo = newLevel;
+  _dimRangeMs = rangeMs;
+  _dimStartMs = _dimStepMs = _dimReportMs = millis();
+  _dimming = true;
+}
+
+void LightDriver::dimLoop()
+{
+  uint32_t now = millis();
+  if (!_dimming || now - _dimStepMs < DIM_STEP_MS)
+  {
+    return;
+  }
+  _dimStepMs = now;
+  if (!isOn())
+  {
+    stopDimming(); // turned off meanwhile
+    return;
+  }
+
+  uint32_t distance = abs(_dimTo - _dimFrom);
+  uint32_t elapsedMs = now - _dimStartMs;
+  uint32_t moved = elapsedMs < _dimRangeMs ? DIM_MAX_LEVEL * elapsedMs / _dimRangeMs : distance;
+  if (moved >= distance)
+  {
+    if (_dimTo == DIM_MIN_LEVEL)
+    {
+      // Dimmed to off. Keeps the brightness from before, so the light doesn't
+      // come back almost dark when it is turned on.
+      turnOff(false);
+      setLevel(_dimFrom);
+    }
+    else
+    {
+      setLevel(_dimTo);
+    }
+    stopDimming();
+    return;
+  }
+  setLevel(_dimTo > _dimFrom ? _dimFrom + moved : _dimFrom - moved);
+  if (now - _dimReportMs >= DIM_REPORT_MS)
+  {
+    _dimReportMs = now;
+    reportLevel();
   }
 }
 
@@ -273,6 +418,7 @@ bool LightDriver::onIdentify(bool active)
 void LightDriver::loop()
 {
   fadeLoop();
+  dimLoop();
   saveLoop();
   if (millis() - _fadeTimeCheckMs >= FADE_TIME_CHECK_MS)
   {

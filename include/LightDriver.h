@@ -24,7 +24,7 @@ public:
   // it. Call before Matter.begin().
   void begin();
 
-  // Runs the fade and the Identify blink.
+  // Runs the fade, the dimming and the Identify blink.
   void loop();
 
   // Applies the Matter state to the light. Call after Matter.begin().
@@ -37,6 +37,15 @@ public:
   void toggle() { setOn(!isOn()); }
   // Without `fade` the light goes off at once.
   void turnOff(bool fade = true);
+
+  // Turns the light on at full brightness.
+  void turnOnFull();
+
+  // Dims the light until stopDimming() or the end of the range: full brightness,
+  // or off. Goes the other way each time; a light that is off starts at the
+  // bottom and goes up. Does nothing on a light without brightness.
+  void startDimming();
+  void stopDimming();
 
   // Turns the light off and sets its other values (color, brightness, fade
   // time) back to their first-boot defaults. Call after Matter.begin().
@@ -103,6 +112,22 @@ private:
   bool _hasFadeTime = false;
   uint16_t _fadeTime = 0;
   uint32_t _fadeTimeCheckMs = 0;
+
+  // Dimming with the button, moving Matter's brightness.
+  bool _dimming = false;
+  bool _dimUp = true;
+  uint8_t _dimFrom = 0;
+  uint8_t _dimTo = 0;
+  uint32_t _dimRangeMs = 0; // time for the whole range
+  uint32_t _dimStartMs = 0;
+  uint32_t _dimStepMs = 0;
+  uint32_t _dimReportMs = 0;
+
+  uint8_t level();
+  void setLevel(uint8_t level);
+  void reportLevel();
+  void dimTo(uint8_t level, uint32_t rangeMs);
+  void dimLoop();
 
   void raiseDataVersion();
   void beginFadeTime();
