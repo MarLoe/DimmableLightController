@@ -46,26 +46,24 @@ its own.
 
 ## Build environments
 
-`platformio.ini` has one build environment:
+`platformio.ini` has two build environments, both for the Waveshare ESP32-S3-Zero:
 
-| Environment               | Board                   | Driver | Matter device | Pin                         |
-| ------------------------- | ----------------------- | ------ | ------------- | --------------------------- |
-| `matter_light_controller` | Waveshare ESP32-S3-Zero | RGB    | Color light   | Onboard LED (`RGB_BUILTIN`) |
+| Environment                             | Driver | Matter device  | Light pin                   | Button |
+| --------------------------------------- | ------ | -------------- | --------------------------- | ------ |
+| `matter_light_controller_pwm` (default) | PWM    | Dimmable light | GPIO2 (`GP2`)               | BOOT   |
+| `matter_light_controller_rgb`           | RGB    | Color light    | Onboard LED (`RGB_BUILTIN`) | BOOT   |
 
-The onboard LED takes its colors in GRB order, so the environment also sets
+The onboard LED takes its colors in GRB order, so the RGB environment also sets
 `LIGHT_RGB_ORDER=LED_COLOR_ORDER_GRB`.
 
-The light types are defined in the `[rgb]`, `[pwm]` and `[onoff]` sections.
-Each sets two build flags:
+Each environment sets the light with two build flags:
 
 - `LIGHT_DRIVER_RGB`, `LIGHT_DRIVER_PWM` or `LIGHT_DRIVER_ONOFF` chooses the
   driver: a Matter color light, dimmable light or on/off light.
-- `LIGHT_LED_PIN` sets the pin the driver uses: the onboard LED for RGB, GPIO1
-  for PWM and on/off.
+- `LIGHT_LED_PIN` sets the pin the driver uses.
 
-To build another light type, add an environment that uses `${pwm.build_flags}`
-or `${onoff.build_flags}` instead of `${rgb.build_flags}`. To use another GPIO,
-change `LIGHT_LED_PIN` in the `[pwm]` or `[onoff]` section.
+The RGB environment gets them from the `[rgb]` section. No environment uses the
+on/off light yet; to build one, add an environment with `${onoff.build_flags}`.
 The pin can only drive a logic-level signal, so a real lamp or LED strip needs
 a driver, such as a MOSFET, between the pin and the light.
 
@@ -119,7 +117,7 @@ A push button controls the light:
   can be paired again.
 
 `BUTTON_PIN` in the environment sets the button's pin: the board's own BOOT button
-(`BOOT_PIN`) by default. To use an external button, wire a normally open
+(`BOOT_PIN`) in both environments. To use an external button, wire a normally open
 push button between a free pin and GND, without a resistor, and set `BUTTON_PIN` to
 that pin. It must be one of GPIO0-21 to wake the board from sleep, and not the
 light's pin.
@@ -165,15 +163,15 @@ Flash the board and open the serial monitor (115200 baud):
 pio run -t upload -t monitor
 ```
 
-`pio run` builds only the default environment. With more than one, name the
-others with `-e`, for example `pio run -e matter_light_controller`.
+`pio run` builds only the default environment. Name the other with `-e`, for
+example `pio run -e matter_light_controller_rgb`.
 
 At startup the firmware logs its version and the driver and pin it uses, then the Matter
 state. Each line starts with a log prefix (level, file and line), then the
 message, for example:
 
 ```
-DimmableLight v1.2.0 started (RGB driver, pin 70)
+DimmableLight v1.2.0 started (PWM driver, pin 2)
 ```
 
 The log level is set with `CORE_DEBUG_LEVEL` in `platformio.ini`.
@@ -204,7 +202,7 @@ works.
 | White, steady (1 s)         | Restarted after a crash, watchdog reset or power dip                  |
 
 The status LED may be the same LED as the light, as in
-`matter_light_controller`. A status then covers the light, and the light comes
+`matter_light_controller_rgb`. A status then covers the light, and the light comes
 back when the status clears. The light still follows its controllers meanwhile,
 but you can't see it, so without WiFi the LED blinks red instead of lighting
 up.
@@ -229,7 +227,7 @@ git push origin v1.2.0
 The `Release` GitHub Actions workflow (`.github/workflows/release.yml`) then
 builds every environment in `platformio.ini` and creates a release with
 `version.txt` and one `DimmableLight-<environment>.bin` per environment, such
-as `DimmableLight-matter_light_controller.bin`. Each board downloads the file
+as `DimmableLight-matter_light_controller_pwm.bin`. Each board downloads the file
 for the environment it was built with. A new environment is released
 automatically; renaming one stops the boards built with the old name from
 finding updates.

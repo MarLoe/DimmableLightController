@@ -3,7 +3,7 @@
 # GitHub release with:
 #   version.txt              the tag, read by the boards (ReleaseUpdate)
 #   DimmableLight-<env>.bin  firmware for each env, e.g.
-#                            DimmableLight-matter_light_controller.bin
+#                            DimmableLight-matter_light_controller_pwm.bin
 name: Release
 
 on:

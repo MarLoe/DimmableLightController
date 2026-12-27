@@ -8,7 +8,7 @@
 // A release (made by .github/workflows/release.yml for a tag like v1.2.0) has:
 //   version.txt              the release's tag
 //   DimmableLight-<env>.bin  the firmware for each PlatformIO env, e.g.
-//                            DimmableLight-matter_light_controller.bin
+//                            DimmableLight-matter_light_controller_pwm.bin
 //
 // Once WiFi is up, and then once a day, the board reads version.txt from the
 // latest release. If it is newer than the running firmware, it downloads the
