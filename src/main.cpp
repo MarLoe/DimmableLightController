@@ -46,7 +46,7 @@ static const char *VENDOR_NAME = "ML-Consulting";
 constexpr uint32_t PAIRING_INFO_INTERVAL_MS = 10000;
 
 // How long the board stays awake while not paired and not being paired.
-constexpr uint32_t UNPAIRED_SLEEP_DELAY_MS = 30000;
+constexpr uint32_t UNPAIRED_SLEEP_DELAY_MS = 300000;
 // How long it stays awake while showing Status::NoWiFi, and then sleeps.
 constexpr uint32_t NO_WIFI_SLEEP_DELAY_MS = 30000;
 constexpr uint32_t NO_WIFI_SLEEP_MS = 2 * 60 * 1000;

@@ -139,7 +139,7 @@ light's pin.
 
 ### Sleep mode
 
-A board that isn't paired goes to deep sleep after 30 seconds, with the light
+A board that isn't paired goes to deep sleep after 5 minutes, with the light
 and the status LED off. Press the button to wake it up: it restarts and can be
 paired again. It stays awake while a phone is connected or pairing.
 
