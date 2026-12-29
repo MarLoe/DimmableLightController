@@ -2,7 +2,7 @@
 
 #include "RgbDriver.h"
 
-static const char *TAG = "rgb";
+[[maybe_unused]] static const char *TAG = "rgb";
 
 // Color order of the LED (platformio.ini). The usual WS2812 order is GRB.
 #ifndef LIGHT_RGB_ORDER

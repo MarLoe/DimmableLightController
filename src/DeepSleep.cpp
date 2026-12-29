@@ -3,19 +3,19 @@
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 
-static const char *TAG = "sleep";
+[[maybe_unused]] static const char *TAG = "sleep";
 
 // Time for the last log lines to get out before USB goes down.
 constexpr uint32_t LOG_FLUSH_MS = 100;
 
 bool DeepSleep::wokeByButton() const
 {
-  return esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
+  return esp_reset_reason() == ESP_RST_DEEPSLEEP && (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_EXT0));
 }
 
 bool DeepSleep::wokeByTimer() const
 {
-  return esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
+  return esp_reset_reason() == ESP_RST_DEEPSLEEP && (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER));
 }
 
 void DeepSleep::enter(uint32_t maxMs)

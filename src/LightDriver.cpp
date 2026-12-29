@@ -10,7 +10,7 @@
 
 using namespace chip::app::Clusters;
 
-static const char *TAG = "light";
+[[maybe_unused]] static const char *TAG = "light";
 
 static const char *PREF_NAMESPACE = "light";
 static const char *PREF_ON = "on";

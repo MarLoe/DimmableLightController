@@ -75,7 +75,7 @@ color order isn't GRB.
 The board uses its own partition table, `partitions.csv`: two 1.9375 MB app
 partitions, so the firmware can be updated over WiFi (see below). Matter, WiFi,
 Bluetooth and HTTPS don't fit the default 1.3 MB app partitions. The firmware
-file is about 2.0 million bytes (98% of a partition, about 24 KB free).
+file is about 2.0 million bytes (99% of a partition, about 11 KB free for RGB).
 
 Every build prints how much of the partition the firmware file takes, and fails
 if it doesn't fit. PlatformIO's own "Flash" percentage is lower, because it
@@ -84,7 +84,8 @@ leaves out about 113 KB of C++ exception data.
 ## Pairing with Matter
 
 When the light isn't paired, it logs a manual pairing code and a link to a QR
-code, and repeats them every 10 seconds:
+code, and repeats them every 10 seconds. Releases built on GitHub don't log
+anything, but the codes below work for every board:
 
 ```
 Matter: not paired. Manual pairing code: 34970112332
@@ -189,7 +190,15 @@ message, for example:
 DimmableLight v1.2.0 started (PWM driver, pin 2)
 ```
 
-The log level is set with `CORE_DEBUG_LEVEL` in `platformio.ini`.
+The log level is set with `custom_debug_level` in `platformio.ini`. It only applies
+to this project's own code; the Arduino core's log is off, as it doesn't fit.
+
+Releases built on GitHub have no log at all (level 0). To build one like that
+yourself, set the `DEBUG_LEVEL` environment variable:
+
+```bash
+DEBUG_LEVEL=0 pio run
+```
 
 The temperature inside the chip is logged once a minute, at log level 3 (info)
 or higher. Up to about 70 °C is nothing to worry about.
@@ -251,7 +260,7 @@ automatically; renaming one stops the boards built with the old name from
 finding updates.
 
 The firmware version comes from `git describe` at build time and is logged at
-startup. Only a build of an exact tag (`v1.2.0`) updates itself; a development
+startup, except in releases. Only a build of an exact tag (`v1.2.0`) updates itself; a development
 build (such as `v1.2.0-3-gabc1234-dirty`) never checks, so firmware you flash
 while working on it isn't replaced. To go back to automatic updates, flash a
 release build.
@@ -284,9 +293,11 @@ in.
   button or after a set time
 - `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
   held, such as WiFi being down
+- `include/GitHubCertificates.h`: root certificates for checking GitHub's servers
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
   versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git
+- `scripts/debug_level.py`: sets the log level of the project's own code
 - `scripts/check_firmware_size.py`: fails the build if the firmware file is too
   big for its partition
 - `.github/workflows/release.yml`: builds and publishes a release for a tag

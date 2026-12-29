@@ -33,7 +33,7 @@
 //
 // Firmware updates over WiFi are pulled from GitHub releases (ReleaseUpdate.h).
 
-static const char *TAG = "main";
+[[maybe_unused]] static const char *TAG = "main";
 
 // Name the accessory shows in Matter controllers (e.g. when adding it in
 // Apple Home). Without it, Apple Home shows "Accessory".

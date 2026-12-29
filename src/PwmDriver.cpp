@@ -2,7 +2,7 @@
 
 #include "PwmDriver.h"
 
-static const char *TAG = "pwm";
+[[maybe_unused]] static const char *TAG = "pwm";
 
 static const char *PREF_BRIGHTNESS = "brightness";
 
