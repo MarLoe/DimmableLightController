@@ -9,7 +9,7 @@
 #include "GitHubCertificates.h"
 #include "Version.h"
 
-static const char *TAG = "release";
+[[maybe_unused]] static const char *TAG = "release";
 
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"

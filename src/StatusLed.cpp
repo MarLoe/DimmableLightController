@@ -1,6 +1,6 @@
 #include "StatusLed.h"
 
-static const char *TAG = "status";
+[[maybe_unused]] static const char *TAG = "status";
 
 // Color order of the LED (platformio.ini). The usual WS2812 order is GRB.
 #ifndef STATUS_LED_RGB_ORDER

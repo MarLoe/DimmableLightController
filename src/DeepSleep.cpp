@@ -3,7 +3,7 @@
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 
-static const char *TAG = "sleep";
+[[maybe_unused]] static const char *TAG = "sleep";
 
 // Time for the last log lines to get out before USB goes down.
 constexpr uint32_t LOG_FLUSH_MS = 100;

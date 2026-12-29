@@ -16,6 +16,11 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Sets Git's default branch name, so checkout doesn't print a hint about it
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: master
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,7 +36,7 @@ jobs:
           key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
 
       - name: Install PlatformIO
-        run: pip install platformio
+        run: pip install platformio==6.2.0
 
       # Every [env:...] in platformio.ini, so new envs are released too
       - name: List envs
@@ -43,6 +48,8 @@ jobs:
           ' >> "$GITHUB_ENV"
 
       - name: Build
+        env:
+          DEBUG_LEVEL: 0 # no log in releases; overrides custom_debug_level
         run: pio run $(printf -- "-e %s " $ENVS)
 
       - name: Collect files
