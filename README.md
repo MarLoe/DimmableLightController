@@ -284,6 +284,7 @@ in.
   button or after a set time
 - `include/HoldTimer.h`, `src/HoldTimer.cpp`: measures how long a condition has
   held, such as WiFi being down
+- `include/GitHubCertificates.h`: root certificates for checking GitHub's servers
 - `include/Version.h`, `src/Version.cpp`: parses and compares release
   versions (`v1.2.0`)
 - `scripts/firmware_version.py`: sets the firmware version from git

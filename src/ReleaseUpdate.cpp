@@ -6,6 +6,7 @@
 #include <NetworkClientSecure.h>
 #include <esp_ota_ops.h>
 
+#include "GitHubCertificates.h"
 #include "Version.h"
 
 static const char *TAG = "release";
@@ -74,7 +75,7 @@ void ReleaseUpdate::check()
   }
 
   NetworkClientSecure client;
-  client.useBuiltinCACertBundle(); // check GitHub's certificate
+  client.setCACert(GITHUB_ROOT_CERTIFICATES); // check GitHub's certificate
 
   // The latest release's tag. GitHub redirects /latest/download/ to the
   // newest release that isn't a pre-release.
